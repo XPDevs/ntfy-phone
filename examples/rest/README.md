@@ -65,7 +65,7 @@ additionally refuses bodies over 64 KB and caps every field it stores.
 If the app acknowledges the notification, it publishes this on the same topic:
 
 ```json
-{"v":2,"type":"ack","id":"deploy-42","session":"deploy-42",
+{"v":2,"type":"ack","id":"deploy-42",
  "timestamp":1765000000000,"text":"acknowledged"}
 ```
 

@@ -40,7 +40,7 @@ These are not part of a release build:
 | Component | Version | Licence |
 | --- | --- | --- |
 | JUnit 4 | 4.13.2 | Eclipse Public License 1.0 |
-| org.json (JVM implementation) | 20240303 | Public Domain / JSON License |
+| org.json (JVM implementation) | 20240303 | JSON License |
 
 ## Build tools
 

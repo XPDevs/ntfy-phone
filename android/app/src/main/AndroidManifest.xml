@@ -180,6 +180,11 @@
             android:name=".AckReceiver"
             android:exported="false" />
 
+        <!-- Swiping a notification away cancels its repeat. Local broadcasts only. -->
+        <receiver
+            android:name=".DismissReceiver"
+            android:exported="false" />
+
         <!-- BOOT_COMPLETED and MY_PACKAGE_REPLACED are protected system broadcasts, so
              this does not need to be exported to other apps. -->
         <receiver

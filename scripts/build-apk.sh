@@ -119,7 +119,7 @@ case "$MODE" in
 esac
 
 copied=0
-copy_if_present() { # source-glob label
+copy_if_present() { # source-glob
   local found=0
   for f in $1; do
     [ -f "$f" ] || continue
@@ -134,13 +134,13 @@ copy_if_present() { # source-glob label
 echo
  echo "Artifacts copied to dist/:"
 case "$MODE" in
-  debug) copy_if_present "app/build/outputs/apk/debug/*.apk" "debug" ;;
-  release) copy_if_present "app/build/outputs/apk/release/*.apk" "release" ;;
-  bundle) copy_if_present "app/build/outputs/bundle/release/*.aab" "bundle" ;;
+  debug) copy_if_present "app/build/outputs/apk/debug/*.apk" ;;
+  release) copy_if_present "app/build/outputs/apk/release/*.apk" ;;
+  bundle) copy_if_present "app/build/outputs/bundle/release/*.aab" ;;
   all)
-    copy_if_present "app/build/outputs/apk/debug/*.apk" "debug"
-    copy_if_present "app/build/outputs/apk/release/*.apk" "release"
-    copy_if_present "app/build/outputs/bundle/release/*.aab" "bundle"
+    copy_if_present "app/build/outputs/apk/debug/*.apk"
+    copy_if_present "app/build/outputs/apk/release/*.apk"
+    copy_if_present "app/build/outputs/bundle/release/*.aab"
     ;;
 esac
 

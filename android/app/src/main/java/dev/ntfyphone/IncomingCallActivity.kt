@@ -616,7 +616,7 @@ class IncomingCallActivity : AppCompatActivity() {
             NtfyConnectionService.ended(telecomCause(outcome))
             // The call is over: leave foreground phone-call mode and drop the card.
             // The session lets the service tell this ended call apart from a new one.
-            CallService.callEnded(this, session)
+            CallService.callEnded(this, session, outcome)
             History.endCall(this, session, outcome)
             // Declined or rang out: the message becomes a voicemail in the dial menu.
             val mail = voicemailBody()

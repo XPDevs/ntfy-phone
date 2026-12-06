@@ -34,12 +34,12 @@ Command:
 
 ### Python sender tests
 
-`python3 -m unittest discover -s python -v` — **8 tests, 8 passed** (3 crypto tests are
-skipped when `cryptography` is not installed; they were run with it installed).
+`python3 -m unittest discover -s python -v` — **11 tests, 11 passed** (3 crypto tests
+are skipped when `cryptography` is not installed; they were run with it installed).
 
 They cover the universal envelope, `text`/`message` and `name`/`title` dual fields, tag
-normalisation and cap, timestamp forms, priority names, AES-GCM round-trip, wrong-key
-rejection and per-message random salts.
+normalisation and cap, timestamp forms, priority names, avatar scheme/credential rules,
+AES-GCM round-trip, wrong-key rejection and per-message random salts.
 
 ## Sender integration checks
 
@@ -51,6 +51,7 @@ involved; this tests the HTTP transport and the sender, not the Android UI):
 | Publish an alert | `ntfy-phone.py notify --server http://127.0.0.1:8099 --topic … --title …` | `NOTIFICATION_SENT`, exit 0 |
 | Publish a call | `ntfy-phone.py call --server … --name Test "Ping"` | `CALL_SENT`, exit 0 |
 | Wait for acknowledgement | call with `--wait-ack 20`, ack published 4 s later | `ACKED event=acktest … after=4s`, exit 0 |
+| Declined call ends the wait | call with `--wait-ack 20`, `declined` published 4 s later | `DECLINED event=decline-1 … after=4s`, exit 0 |
 | Acknowledgement timeout | call with `--wait-ack 2`, no ack | `ACK_TIMEOUT`, exit 6 |
 | Sealed envelope | `notify --key secret --dry-run` with `cryptography` | `aes-256-gcm` wrapper with random `salt` and `iv`, exit 0 |
 | Missing crypto library | `--key` with plain Python | clear `MISSING_CRYPTO` message, exit 4 |
@@ -66,7 +67,7 @@ described in the README.
 | --- | --- | --- |
 | Debug APKs (arm64-v8a, x86_64) | `./scripts/build-apk.sh debug` | success; copied to `dist/` |
 | Release APKs (arm64-v8a, x86_64) | `gradle assembleRelease` with env signing | success; 59.4 MB / 63.6 MB |
-| Release AAB | `gradle bundleRelease` with env signing | success; 76,816,587 bytes in `dist/app-release.aab` |
+| Release AAB | `gradle bundleRelease` with env signing | success; 76,818,160 bytes in `dist/app-release.aab` |
 | Release signature | `apksigner verify --print-certs` on the arm64 release APK | `CN=Build Test, O=XPDevs Test, C=GB` — the supplied key, **not** the Android debug key |
 | AAB signature | `keytool -printcert -jarfile` | signed by the same supplied key |
 | Lint vital | runs inside `bundleRelease` | passed (this is the release-blocking lint subset, not a full lint run) |

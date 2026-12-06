@@ -50,7 +50,9 @@ object Crypto {
     private const val TAG_BITS = 128
     // Reject a weakened KDF from an untrusted sender rather than honouring it.
     private const val MIN_ITERATIONS = 100_000
-    private const val MAX_ITERATIONS = 2_000_000
+    // A hostile sender must not be able to freeze the UI with a huge PBKDF2 count.
+    // Five times the current 120 000 still leaves room for a future increase.
+    private const val MAX_ITERATIONS = 600_000
     private const val MAX_SEALED_CHARS = 256 * 1024
     private const val MIN_SALT_BYTES = 8
     private const val MAX_SALT_BYTES = 64

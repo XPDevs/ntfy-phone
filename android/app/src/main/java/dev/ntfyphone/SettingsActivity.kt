@@ -1005,8 +1005,9 @@ class SettingsActivity : AppCompatActivity() {
         val plain = raw.startsWith("http://", ignoreCase = true)
         serverHint.visibility = if (plain) View.VISIBLE else View.GONE
         serverHint.text = if (plain) {
-            "This server is not encrypted. Messages can be read on the network; use https, " +
-                "or set a call key on the Privacy tab."
+            "This server is not encrypted. Android only permits http:// to localhost, " +
+                "127.0.0.1 or 10.0.2.2, so a LAN or remote server will not connect; use " +
+                "https. Messages can be read on the network."
         } else {
             ""
         }

@@ -40,6 +40,15 @@ class SafeUrlTest {
         assertTrue(blocked("ff02::1"))
         assertTrue(blocked("::ffff:127.0.0.1"))
         assertTrue(blocked("::ffff:10.0.0.1"))
+        // Transition ranges can carry private IPv4 or bypass the v4 checks entirely.
+        assertTrue(blocked("64:ff9b::7f00:1"))
+        assertTrue(blocked("64:ff9b:1::1"))
+        assertTrue(blocked("2002:7f00:1::1"))
+        assertTrue(blocked("2001::1"))
+        assertTrue(blocked("2001:2::1"))
+        assertTrue(blocked("2001:10::1"))
+        assertTrue(blocked("3fff::1"))
+        assertTrue(blocked("100::1"))
     }
 
     @Test

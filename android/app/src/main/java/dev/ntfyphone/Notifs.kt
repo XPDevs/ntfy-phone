@@ -146,7 +146,9 @@ object Notifs {
         text: String,
         about: String = "",
         avatar: String = "",
-        source: String = ""
+        source: String = "",
+        session: String = "",
+        eventId: String = ""
     ): Notification {
         val content = Intent(c, IncomingCallActivity::class.java).apply {
             addFlags(
@@ -158,6 +160,11 @@ object Notifs {
             putExtra(IncomingCallActivity.EXTRA_TEXT, text)
             putExtra(IncomingCallActivity.EXTRA_ABOUT, about)
             putExtra(IncomingCallActivity.EXTRA_AVATAR, avatar)
+            // The screen must answer the call it was opened for, not invent a local
+            // session: without these an ack would name the wrong event and the
+            // Telecom connection would be orphaned.
+            putExtra(IncomingCallActivity.EXTRA_SESSION, session)
+            putExtra(IncomingCallActivity.EXTRA_EVENT_ID, eventId)
         }
         val full = PendingIntent.getActivity(
             c, 20, content,
@@ -331,12 +338,14 @@ object Notifs {
         text: String,
         about: String = "",
         avatar: String = "",
-        source: String = ""
+        source: String = "",
+        session: String = "",
+        eventId: String = ""
     ) {
         if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return
         try {
             NotificationManagerCompat.from(c)
-                .notify(ID_CALL, call(c, title, text, about, avatar, source))
+                .notify(ID_CALL, call(c, title, text, about, avatar, source, session, eventId))
         } catch (_: SecurityException) {
         }
     }
@@ -396,6 +405,14 @@ object Notifs {
                 .putExtra(AckReceiver.EXTRA_ID, record.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        // Swiping a notification away is a decision not to act on it. Without this,
+        // the repeat alarm would ring the dismissed message again.
+        val dismiss = PendingIntent.getBroadcast(
+            c, 80 + notificationId(record.id),
+            Intent(c, DismissReceiver::class.java)
+                .putExtra(DismissReceiver.EXTRA_ID, record.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val title = record.title.ifBlank { "Notification" }
         val text = record.message.ifBlank { "(no message)" }
         val urgent = record.type == Protocol.TYPE_URGENT
@@ -418,6 +435,7 @@ object Notifs {
                 if (urgent) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE
             )
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setDeleteIntent(dismiss)
             .addAction(R.drawable.ic_check, "Acknowledge", ack)
         if (record.source.isNotBlank()) builder.setSubText("via ${record.source}")
         if (record.tags.isNotEmpty()) {

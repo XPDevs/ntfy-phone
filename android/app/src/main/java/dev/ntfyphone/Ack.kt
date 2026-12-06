@@ -15,6 +15,8 @@ import android.content.Context
 object Ack {
     fun acknowledge(c: Context, eventId: String, session: String = "") {
         if (eventId.isBlank()) return
+        // A double tap on the notification action must not publish two acks.
+        if (NotificationLog.get(c, eventId)?.acknowledged == true) return
         Repeats.cancel(c, eventId)
         NotificationLog.markAcknowledged(c, eventId)
         if (session.isNotBlank()) History.acknowledge(c, session)

@@ -60,6 +60,7 @@ class CallService : Service() {
         /** Caller-provided event id, echoed back in the acknowledgement. */
         const val EXTRA_EVENT_ID = "extra_event_id"
         const val EXTRA_REPEAT_COUNT = "extra_repeat_count"
+        private const val EXTRA_OUTCOME = "extra_outcome"
         private const val EXTRA_SINCE = "extra_since"
 
         /** When the answered call began, so every surface shows the same timer. */
@@ -130,10 +131,11 @@ class CallService : Service() {
         }
 
         /** The call is over: remove the Now Bar card and leave foreground phone-call mode. */
-        fun callEnded(c: Context, session: String = "") {
+        fun callEnded(c: Context, session: String = "", outcome: String = "") {
             val i = Intent(c, CallService::class.java).apply {
                 action = ACTION_CALL_ENDED
                 putExtra(EXTRA_SESSION, session)
+                putExtra(EXTRA_OUTCOME, outcome)
             }
             runCatching { c.startService(i) }
         }
@@ -324,7 +326,10 @@ class CallService : Service() {
             openSession = entry.session
             RingController.start(c, entry.caller)
             NtfyConnectionService.ring(c, entry.session, entry.caller)
-            Notifs.showCall(c, entry.caller, entry.text, entry.about, entry.avatar)
+            Notifs.showCall(
+                c, entry.caller, entry.text, entry.about, entry.avatar, "",
+                entry.session, "sn-" + entry.id
+            )
             IncomingCallActivity.launch(
                 c,
                 entry.caller,
@@ -447,7 +452,16 @@ class CallService : Service() {
             }
 
             ACTION_CALL_ENDED -> {
-                dropCall(intent.getStringExtra(EXTRA_SESSION).orEmpty())
+                val ended = intent.getStringExtra(EXTRA_SESSION).orEmpty()
+                // The call screen has its own 45 s ring timeout, well before the 60 s
+                // service watchdog. A call that rings out must schedule its repeat
+                // here, or the user's repeat setting would never fire for it.
+                if (intent.getStringExtra(EXTRA_OUTCOME) == "missed") {
+                    pendingCall
+                        ?.takeIf { it.session == ended }
+                        ?.let { maybeRepeat(it) }
+                }
+                dropCall(ended)
                 return START_STICKY
             }
 
@@ -617,15 +631,18 @@ class CallService : Service() {
         val envelope = Protocol.parse(body, Prefs.encKey(this))
         if (envelope == null) {
             // Plain text from the calling agent: inside a call it is just another
-            // spoken line; with no call open it rings like an old sender.
+            // spoken line; with no call open it rings like an old sender. The
+            // envelope path caps text at MAX_TEXT_CHARS; plain text needs the same
+            // cap before it reaches speech, history or voicemail.
+            val plain = body.take(Protocol.MAX_TEXT_CHARS)
             val session = openSession
             if (session != null) {
-                if (!IncomingCallActivity.deliverSpeak(this, body, msg.id)) {
+                if (!IncomingCallActivity.deliverSpeak(this, plain, msg.id)) {
                     // The screen is closed: the service reads the line out instead.
                     if (CallBackground.active) {
-                        CallBackground.speak(this, body, msg.id)
+                        CallBackground.speak(this, plain, msg.id)
                     } else {
-                        holdSpeak(body, msg.id)
+                        holdSpeak(plain, msg.id)
                     }
                 }
                 return
@@ -637,7 +654,7 @@ class CallService : Service() {
             if (quietKeepsIt(msg, null)) return
             startCall(
                 title = msg.title,
-                text = body,
+                text = plain,
                 session = "msg-" + msg.id,
                 msgId = msg.id,
                 eventId = msg.id
@@ -935,7 +952,7 @@ class CallService : Service() {
         RingController.start(this, caller)
         // Tell Android this is a real call (Telecom + call-style notification).
         NtfyConnectionService.ring(this, session, caller)
-        Notifs.showCall(this, caller, text, about, avatar, source)
+        Notifs.showCall(this, caller, text, about, avatar, source, session, eventId.ifBlank { session })
         IncomingCallActivity.launch(
             this,
             caller,

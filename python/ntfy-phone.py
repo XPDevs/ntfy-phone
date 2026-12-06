@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Ring the Ntfy Phone app and have it read a message out loud.
 
-One-way: the phone rings, you answer, the message is spoken. Nothing is waited
-for and nothing is sent back.
+One-way by default: the phone rings, you answer, the message is spoken. It never
+opens a microphone, records you or sends audio. If the phone answers or the user
+acknowledges, an optional `ack` envelope comes back on the same topic; --wait-ack
+waits for it.
 
   python3 ntfy-phone.py call --topic CODE "Build finished. Two tests still failing."
 
@@ -73,9 +75,10 @@ it is published, so the ntfy relay only sees ciphertext:
   {"v":1,"enc":"aes-256-gcm","kdf":"pbkdf2-sha256","iter":120000,
    "salt":"<base64>","iv":"<base64>","data":"<base64 ciphertext+tag>"}
 
-The key is stretched with PBKDF2-HMAC-SHA256 (120000 iterations, salt
-`ntfy-phone-v1`) exactly as the phone does, so the same key on both ends is all
-that is needed. This needs the `cryptography` package:
+The key is stretched with PBKDF2-HMAC-SHA256 (120000 iterations) using a fresh
+16-byte random salt per message; the salt travels in the wrapper and the phone
+derives the same key. Messages from older versions that used the fixed
+`ntfy-phone-v1` salt still open. This needs the `cryptography` package:
 
   pip install cryptography
 
@@ -300,7 +303,10 @@ def wait_for_ack(server, topic, since_id, event_id, session, key, timeout):
                         env = json.loads(body)
                     except ValueError:
                         continue
-                    if env.get("type") != "ack":
+                    # A decision ends the wait: acknowledged, declined, or the call
+                    # was hung up. A hangup is not a positive ack, but it is a result
+                    # the sender should not have to wait out the timeout for.
+                    if env.get("type") not in ("ack", "declined", "hangup"):
                         continue
                     if (event_id and env.get("id") == event_id) or (
                         session and env.get("session") == session
@@ -343,12 +349,15 @@ def check_avatar(url):
             "AVATAR_LOCAL: that is a file on this computer. The phone downloads the photo "
             "itself, so pass a public https image URL (a PNG), not a local path."
         )
-    if not url.lower().startswith(("http://", "https://")):
-        return "AVATAR_SCHEME: --avatar must be a public http(s) URL to a PNG image."
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        return "AVATAR_SCHEME: --avatar must be a public https URL to a PNG image."
+    if parsed.username or parsed.password:
+        return "AVATAR_URL: --avatar must not contain a username or password."
 
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "ntfy-phone/1.0", "Range": "bytes=0-2047"},
+        headers={"User-Agent": "ntfy-phone/2.4", "Range": "bytes=0-2047"},
         method="GET",
     )
     try:
@@ -436,7 +445,7 @@ def main():
         const=60,
         type=int,
         metavar="SECONDS",
-        help="wait for the phone's acknowledgement (default 60 seconds)",
+        help="wait for the phone's ack, decline or hangup (default 60 seconds)",
     )
     ap.add_argument("--session", help="call id to speak into or hang up")
     ap.add_argument("--name", help="caller name the agent shows (default: Agent)")
@@ -644,8 +653,9 @@ def main():
             server, topic, mid, event_id, session, key, max(1, a.wait_ack)
         )
         if ack:
+            outcome = (ack.get("type") or "ack").upper()
             print(
-                f"ACKED event={ack.get('id') or event_id} "
+                f"{outcome} event={ack.get('id') or event_id} "
                 f"session={ack.get('session') or session} after={waited:.0f}s",
                 flush=True,
             )

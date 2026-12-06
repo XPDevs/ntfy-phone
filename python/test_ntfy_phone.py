@@ -71,6 +71,23 @@ class EnvelopeTests(unittest.TestCase):
         self.assertIs(False, sender.parse_priority("nonsense"))
 
 
+class AvatarTests(unittest.TestCase):
+    def test_plain_http_is_refused(self):
+        # The phone only downloads https images; the sender must not pretend otherwise.
+        error = sender.check_avatar("http://example.com/a.png")
+        self.assertIsNotNone(error)
+        self.assertIn("https", error)
+
+    def test_embedded_credentials_are_refused(self):
+        error = sender.check_avatar("https://user:pass@example.com/a.png")
+        self.assertIsNotNone(error)
+        self.assertIn("username", error)
+
+    def test_local_paths_are_refused(self):
+        self.assertIsNotNone(sender.check_avatar("/tmp/a.png"))
+        self.assertIsNotNone(sender.check_avatar("file:///tmp/a.png"))
+
+
 class CryptoCompatibilityTests(unittest.TestCase):
     def test_seal_then_open_value_round_trip(self):
         try:

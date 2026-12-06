@@ -25,7 +25,7 @@ android/                     Gradle project, namespace dev.ntfyphone
     PrivacyActivity.kt       bundled privacy policy
     NotificationLog.kt       local notification records (up to 200)
     Repeats.kt / Ack.kt      bounded repeat alarms and acknowledgement publishing
-    AckReceiver.kt / RepeatReceiver.kt  local broadcast receivers
+    AckReceiver.kt / RepeatReceiver.kt / DismissReceiver.kt  local broadcast receivers
     RingPolicy.kt            per-type ring switches, priority, quiet hours
     VoiceChoice.kt           per-message voice preference
     Speech.kt / NeuralVoice.kt  speech cleanup, Android TTS, on-device Piper voice

@@ -24,7 +24,7 @@ Messages travel through the ntfy server you choose.
 
 - The default is the public server at ntfy.sh, run by the ntfy project, not by XPDevs. On that server, anyone who knows or guesses the topic can publish to it and can read everything published to it unless the message is encrypted.
 - A self-hosted or custom ntfy server is supported. In that case the server operator is whoever runs it, and that operator can see unencrypted messages and connection metadata.
-- Plain HTTP is allowed for local testing, but it is unencrypted on the network. The app warns you when the configured server uses http://.
+- Plain HTTP is unencrypted on the network. Android permits cleartext only to localhost, 127.0.0.1 and the emulator host 10.0.2.2; a http:// LAN or remote server is blocked by the platform. The app warns you whenever the configured server uses http://.
 
 The topic name is a bearer secret. If someone learns it, they can send notifications to your phone and, on a public server, read unencrypted messages sent to it. Treat it like a password.
 
@@ -53,11 +53,11 @@ Android cloud backup and device-transfer backup are disabled for the app. If you
 
 5. CALLER IMAGES
 
-A sender may include an https image URL. The app downloads it only if it is https, only if it resolves to a public address (never a private, loopback, link-local or metadata address), only if it is a real image, and only up to 3 MB. Redirects are followed at most three times and re-checked at each hop. The image host sees your IP address and a request from Ntfy Phone. Images are cached on the phone and deleted when the cache is trimmed or the app's data is cleared.
+A sender may include an https image URL. The app downloads it only if it is https, only if it resolves to a public address (never a private, loopback, link-local, multicast, documentation, transition or metadata address), only if it is a real image, and only up to 3 MB. Redirects are followed at most three times and re-checked at each hop. The hostname is resolved for validation and again by the platform when it connects; a DNS server that changes its answer between those lookups could point the request at another address (DNS rebinding). The HTTPS certificate must still match the requested hostname, but this is not a network sandbox. The image host sees your IP address and a request from Ntfy Phone. Images are cached on the phone and deleted when the cache is trimmed or the app's data is cleared.
 
 6. ACKNOWLEDGEMENTS
 
-If a sender provides an event id, you can acknowledge a notification. The phone then publishes a small acknowledgement message on the same ntfy topic, with the same encryption if a key is set. It contains the event id, the session id, a timestamp and the word "acknowledged". It is published only when you acknowledge, answer or explicitly act on a notification.
+If a sender provides an event id, you can acknowledge a notification. The phone then publishes a small acknowledgement message on the same ntfy topic, with the same encryption if a key is set. It contains the event id, the call session when the notification belongs to a call, a timestamp and the word "acknowledged". It is published only when you acknowledge, answer or explicitly act on a notification.
 
 7. PERMISSIONS
 

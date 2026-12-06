@@ -81,18 +81,36 @@ object SafeUrl {
             if (isIpv4Mapped(bytes)) {
                 return isBlockedV4(bytes.copyOfRange(12, 16))
             }
-            // Unique local addresses (fc00::/7), documentation (2001:db8::/32) and the
-            // deprecated IPv4-compatible block (::/96) are never public services.
-            if ((bytes[0].toInt() and 0xFE) == 0xFC) return true
-            // Byte is signed: mask before comparing with 0x80..0xFF constants.
-            if ((bytes[0].toInt() and 0xFF) == 0x20 &&
-                (bytes[1].toInt() and 0xFF) == 0x01 &&
-                (bytes[2].toInt() and 0xFF) == 0x0D &&
-                (bytes[3].toInt() and 0xFF) == 0xB8
-            ) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            val b2 = bytes[2].toInt() and 0xFF
+            val b3 = bytes[3].toInt() and 0xFF
+            // Unique local addresses (fc00::/7) are never public services.
+            if ((b0 and 0xFE) == 0xFC) return true
+            // Deprecated IPv4-compatible block (::/96), including :: and ::1.
+            if (bytes.take(12).all { it.toInt() == 0 }) return true
+            // Documentation (2001:db8::/32), benchmarking (2001:2::/48),
+            // ORCHID (2001:10::/28 and 2001:20::/28), Teredo (2001::/32) and
+            // 3fff::/20 are not public unicast destinations.
+            if (b0 == 0x20 && b1 == 0x01) {
+                if (b2 == 0x0D && b3 == 0xB8) return true // 2001:db8::/32
+                if (b2 == 0x00 &&
+                    (b3 == 0x00 || b3 == 0x02 || b3 in 0x10..0x1F || b3 in 0x20..0x2F)
+                ) {
+                    return true // Teredo, benchmarking and the two ORCHID ranges
+                }
+            }
+            if (b0 == 0x3F && b1 == 0xFF && (b2 and 0xF0) == 0) return true // 3fff::/20
+            // 6to4 (2002::/16) embeds an IPv4 address that can be private; block the
+            // whole deprecated transition range rather than trust the embedding.
+            if (b0 == 0x20 && b1 == 0x02) return true
+            // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48) can reach
+            // private IPv4 through a translator. Refuse both.
+            if (b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B) return true
+            // Discard-only 100::/64.
+            if (b0 == 0x01 && b1 == 0x00 && bytes.take(8).drop(2).all { it.toInt() == 0 }) {
                 return true
             }
-            if (bytes.take(12).all { it.toInt() == 0 }) return true
             return false
         }
         if (bytes.size != 4) return true

@@ -100,7 +100,8 @@ The phone speaks; it does not listen. One topic normally belongs to one phone.
 ```
 
 1. The app polls `https://ntfy.sh/<topic>/json?poll=1&since=<last id>`. The cursor is
-   persisted, so a reconnect never replays or skips a message.
+   persisted, so a reconnect resumes from the last seen id. A process death between
+   storing the cursor and handling a message can drop that one message.
 2. A message body that is JSON with a `type` is an envelope. Anything else is plain
    text and still rings, so senders written for older versions keep working.
 3. `call` starts a self-managed Telecom call. `alert`, `urgent` and `silent` are
@@ -157,9 +158,12 @@ bundled `python/ntfy-stub.py` for local testing. The app does not use ntfy
 subscriptions, accounts or access tokens; put private servers behind HTTPS and, if
 needed, an unguessable topic.
 
-**Prefer HTTPS.** The app accepts `http://` for a local server but shows a warning on
-the main screen and in Settings: every message, including its metadata, is readable on
-the network. Plain HTTP is only appropriate on `localhost` or a trusted LAN.
+**Prefer HTTPS.** Android's network policy allows cleartext only for `localhost`,
+`127.0.0.1` and the emulator host `10.0.2.2`, so a `http://` address on a LAN or the
+internet is blocked even though Settings accepts the text. Use HTTPS for every remote
+or LAN server. The app warns on the main screen and in Settings whenever the configured
+URL starts with `http://`, because even a permitted local HTTP connection is readable
+on the network.
 
 **The topic is a password.** The app generates it with `SecureRandom` (20 decimal
 digits, about 66 bits), shows it once you are set up, and never writes it to logcat.
@@ -206,7 +210,8 @@ detail is missing or the avatar is unusable, `4` no topic / no text / bad value 
 missing crypto library, `5` network failure, `6` no acknowledgement within the timeout.
 
 With `--wait-ack`, the script polls the topic after publishing and prints `ACKED …`
-when the user answers or acknowledges, or exits 6 when they do not:
+when the user answers or acknowledges, `DECLINED` or `HUNG_UP` when the call is ended,
+or exits 6 when none arrives:
 
 ```bash
 python3 python/ntfy-phone.py call --topic "$NTFY_TOPIC" --wait-ack 120 \
@@ -260,7 +265,7 @@ publish body — see [`examples/rest`](examples/rest/)).
 | `source` | no | Application or service sending it, displayed as "via …" | — |
 | `voice` | no | `neural` (bundled) or `system` (Android TTS) | the saved setting |
 | `tags` | no | Up to 8 short labels; a leading `#` is stripped | none |
-| `timestamp` | no | Event time: epoch seconds, epoch milliseconds or an ISO-8601 string | the ntfy message time, else receive time |
+| `timestamp` | no | Event time: epoch seconds, epoch milliseconds or an ISO-8601 string. Used for notification times; call history records the receive time | the ntfy message time, else receive time |
 | `id` | no | Caller event id, echoed in the acknowledgement and used to de-duplicate | the ntfy message id |
 
 Call fields from the original protocol are still supported: `session` (call session),
@@ -290,11 +295,12 @@ content.
 When the user answers a call or taps **Acknowledge**, the phone publishes:
 
 ```json
-{"v":2,"type":"ack","id":"deploy-42","session":"deploy-42",
+{"v":2,"type":"ack","id":"deploy-42",
  "timestamp":1765000000000,"text":"acknowledged"}
 ```
 
-The `id` and `session` match what the sender supplied. Poll the topic for it with
+The `id` matches what the sender supplied; a call acknowledgement also carries its
+`session`. Poll the topic for it with
 `GET /<topic>/json?poll=1&since=<message id>` (the Python `--wait-ack` does this for
 you), or subscribe normally. If a call key is set, the acknowledgement is sealed with
 the same key. There is no database and no cloud state: the ack is just another message
@@ -497,16 +503,21 @@ form's questions; neither is a claim that a form has been submitted.
 
 - **Topic generation.** `SecureRandom` produces 20 decimal digits (about 66 bits), not
   `kotlin.random.Random`. The topic is never logged.
-- **Transport.** HTTPS is the default. An `http://` server triggers a clear warning on
-  the main screen and in Settings; plain HTTP is for local testing only.
+- **Transport.** HTTPS is the default and is required for any LAN or remote server.
+  Android permits cleartext only to `localhost`, `127.0.0.1` and `10.0.2.2`; the app
+  warns on the main screen and in Settings whenever the configured URL is `http://`,
+  and plain HTTP is only appropriate for local testing.
 - **Payload safety.** Bodies are capped at 64 KB, fields are truncated to fixed limits,
   JSON is parsed with `org.json`, and malformed input is ignored rather than crashing
   the listener. Unknown types are dropped.
 - **Caller images.** Only `https`; resolved addresses must be public unicast (loopback,
-  private, link-local, CGNAT, multicast, documentation and reserved ranges are
-  refused); redirects are followed at most three times and **revalidated at every
-  hop**; the body is sniffed for a real image MIME type and capped at 3 MB; connect and
-  read timeouts apply.
+  private, link-local, CGNAT, multicast, documentation, transition ranges such as
+  6to4/NAT64/Teredo and reserved ranges are refused); redirects are followed at most
+  three times and **revalidated at every hop**; the body is sniffed for a real image
+  MIME type and capped at 3 MB; connect and read timeouts apply. The hostname is
+  resolved once for validation and again by the platform when connecting; HTTPS
+  certificate validation still has to match the requested host, but this is not a
+  network sandbox against a malicious DNS server (see `PRIVACY.md`).
 - **Encryption.** AES-256-GCM with a random salt and IV per message, unique salts, and
   legacy messages still accepted. Wrong keys fail the authentication check. Keys are
   never logged or put in notifications.
@@ -537,8 +548,9 @@ deletes them and generates a new line.
   and oversized fields), priorities, types, encryption round-trips, wrong keys,
   acknowledgement JSON, repeat limits, URL/IP validation, image sniffing and payload
   limits.
-- 8 Python tests cover the sender's envelope, aliases, tag normalisation, priorities,
-  timestamps and AES-GCM compatibility (the crypto tests need `cryptography`).
+- 11 Python tests cover the sender's envelope, aliases, tag normalisation, priorities,
+  timestamps, avatar rules and AES-GCM compatibility (the crypto tests need
+  `cryptography`).
 - No Android instrumentation, emulator or physical-device run was possible in the build
   environment used for 2.4.0. Android 13, 14, 15 and 16 UI behaviour, ringing, the
   full-screen call screen and reboot persistence are **not** claimed as tested; see
@@ -593,9 +605,9 @@ their official `k2-fsa/sherpa-onnx` releases and verifies their SHA-256.
 
 ## Licence and credits
 
-Ntfy Phone is free software under the **GNU General Public License, version 3 or
-later**. The full text is in [`LICENSE`](LICENSE). Third-party components and their
-licences are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Ntfy Phone is free software under the **GNU General Public License, version 3**. The
+full text is in [`LICENSE`](LICENSE). Third-party components and their licences are
+listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) by k2-fsa for the on-device TTS
   runtime.
