@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="160dp"
+    android:viewportWidth="200"
+    android:viewportHeight="160">
+
+    <path
+        android:fillColor="#173D2E"
+        android:pathData="M100,10a70,70 0 1,0 0.1,0z" />
+
+    <!-- crescent moon -->
+    <path
+        android:fillColor="#A8C8FF"
+        android:pathData="M92,44a38,38 0 1,0 0.1,0z" />
+    <path
+        android:fillColor="#173D2E"
+        android:pathData="M108,34a34,34 0 1,0 0.1,0z" />
+
+    <!-- stars -->
+    <path
+        android:fillColor="#8FE3BB"
+        android:pathData="M136,48a3,3 0 1,0 0.1,0zM150,70a2,2 0 1,0 0.1,0zM128,34a2,2 0 1,0 0.1,0zM146,96a2.5,2.5 0 1,0 0.1,0z" />
+
+    <!-- tiny phone -->
+    <path
+        android:fillColor="#FFB3B8"
+        android:pathData="M62,104h20a5,5 0 0 1 5,5v18a5,5 0 0 1 -5,5H62a5,5 0 0 1 -5,-5v-18a5,5 0 0 1 5,-5z" />
+    <path
+        android:fillColor="#0F1419"
+        android:pathData="M61,112h22a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2H61a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" />
+</vector>

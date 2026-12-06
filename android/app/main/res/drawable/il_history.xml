@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="180dp"
+    android:viewportWidth="240"
+    android:viewportHeight="180">
+
+    <path
+        android:fillColor="#1B324B"
+        android:pathData="M120,10a80,80 0 1,0 0.1,0z" />
+
+    <!-- phone -->
+    <path
+        android:fillColor="#A8C8FF"
+        android:pathData="M94,26h52a13,13 0 0 1 13,13v102a13,13 0 0 1 -13,13H94a13,13 0 0 1 -13,-13V39a13,13 0 0 1 13,-13z" />
+    <path
+        android:fillColor="#0F1419"
+        android:pathData="M92,42h56a4,4 0 0 1 4,4v80a4,4 0 0 1 -4,4H92a4,4 0 0 1 -4,-4V46a4,4 0 0 1 4,-4z" />
+    <path
+        android:fillColor="#0F1419"
+        android:pathData="M110,32h20a2,2 0 0 1 0,4h-20a2,2 0 0 1 0,-4z" />
+
+    <!-- message bubbles -->
+    <path
+        android:fillColor="#8FE3BB"
+        android:pathData="M100,53h30a9,9 0 0 1 9,9v5a9,9 0 0 1 -9,9h-16l-9,8v-8h-5a9,9 0 0 1 -9,-9v-5a9,9 0 0 1 9,-9z" />
+    <path
+        android:fillColor="#E6EDF3"
+        android:pathData="M112,86h28a8,8 0 0 1 8,8v2a8,8 0 0 1 -8,8h-18l-8,7v-7h-2a8,8 0 0 1 -8,-8v-2a8,8 0 0 1 8,-8z" />
+    <path
+        android:fillColor="#8FE3BB"
+        android:pathData="M102,114h28a7,7 0 0 1 7,7v2a7,7 0 0 1 -7,7h-28a7,7 0 0 1 -7,-7v-2a7,7 0 0 1 7,-7z" />
+
+    <!-- clock badge -->
+    <path
+        android:fillColor="#E6EDF3"
+        android:pathData="M176,128a20,20 0 1,0 0.1,0z" />
+    <path
+        android:pathData="M176,116v13l9,5"
+        android:strokeColor="#0F1419"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- unread dot -->
+    <path
+        android:fillColor="#FFB3B8"
+        android:pathData="M170,34a9,9 0 1,0 0.1,0z" />
+</vector>

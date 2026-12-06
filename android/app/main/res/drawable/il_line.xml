@@ -1,0 +1,42 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp"
+    android:height="170dp"
+    android:viewportWidth="220"
+    android:viewportHeight="170">
+
+    <path
+        android:fillColor="#173D2E"
+        android:pathData="M110,12a74,74 0 1,0 0.1,0z" />
+
+    <!-- phone -->
+    <path
+        android:fillColor="#A8C8FF"
+        android:pathData="M86,24h48a12,12 0 0 1 12,12v94a12,12 0 0 1 -12,12H86a12,12 0 0 1 -12,-12V36a12,12 0 0 1 12,-12z" />
+    <path
+        android:fillColor="#0F1419"
+        android:pathData="M84,40h52a4,4 0 0 1 4,4v76a4,4 0 0 1 -4,4H84a4,4 0 0 1 -4,-4V44a4,4 0 0 1 4,-4z" />
+    <path
+        android:fillColor="#0F1419"
+        android:pathData="M102,30h16a2,2 0 0 1 0,4h-16a2,2 0 0 1 0,-4z" />
+
+    <!-- keypad -->
+    <path
+        android:fillColor="#8FE3BB"
+        android:pathData="M94,56a6,6 0 1,0 0.1,0zM110,56a6,6 0 1,0 0.1,0zM126,56a6,6 0 1,0 0.1,0zM94,76a6,6 0 1,0 0.1,0zM110,76a6,6 0 1,0 0.1,0zM126,76a6,6 0 1,0 0.1,0zM94,96a6,6 0 1,0 0.1,0zM110,96a6,6 0 1,0 0.1,0zM126,96a6,6 0 1,0 0.1,0z" />
+    <path
+        android:fillColor="#A8C8FF"
+        android:pathData="M96,112h28a6,6 0 0 1 0,12H96a6,6 0 0 1 0,-12z" />
+
+    <!-- message bubble -->
+    <path
+        android:fillColor="#E6EDF3"
+        android:pathData="M26,52h44a11,11 0 0 1 11,11v6a11,11 0 0 1 -11,11H48l-10,9v-9h-12a11,11 0 0 1 -11,-11v-6a11,11 0 0 1 11,-11z" />
+    <path
+        android:fillColor="#173D2E"
+        android:pathData="M40,68a3,3 0 1,0 0.1,0zM50,68a3,3 0 1,0 0.1,0zM60,68a3,3 0 1,0 0.1,0z" />
+
+    <!-- sparkle -->
+    <path
+        android:fillColor="#FFB3B8"
+        android:pathData="M168,40l3,8 8,3 -8,3 -3,8 -3,-8 -8,-3 8,-3z" />
+</vector>

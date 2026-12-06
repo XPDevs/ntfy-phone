@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- One accent (mint) on neutral greys. Red is reserved for destructive actions. -->
+    <color name="bg">#0F1419</color>
+    <color name="bg_top">#131A21</color>
+    <color name="card">#181F27</color>
+    <color name="card_stroke">#2A3540</color>
+    <color name="card_high">#202A34</color>
+    <color name="card_highest">#26323D</color>
+    <color name="outline">#3C4A57</color>
+    <color name="outline_variant">#2A3540</color>
+
+    <color name="text">#E6EDF3</color>
+    <color name="text_dim">#B4C0CB</color>
+
+    <color name="accent">#8FE3BB</color>
+    <color name="on_accent">#06301F</color>
+    <color name="accent_dark">#173D2E</color>
+    <color name="on_accent_dark">#A9F2D0</color>
+
+    <!-- Secondary text accent: neutral, so mint stays the only colour accent. -->
+    <color name="blue">#C3D0DC</color>
+    <color name="on_blue">#16202A</color>
+    <color name="blue_dark">#26323D</color>
+    <color name="on_blue_dark">#DCE5EE</color>
+
+    <color name="red">#FFB3B8</color>
+    <color name="on_red">#4A0910</color>
+    <color name="red_dark">#5A1B22</color>
+    <color name="on_red_dark">#FFDADB</color>
+
+    <color name="warning">#FFC078</color>
+    <color name="on_warning">#402A00</color>
+
+    <color name="black">#000000</color>
+</resources>
