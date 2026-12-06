@@ -34,12 +34,13 @@ Command:
 
 ### Python sender tests
 
-`python3 -m unittest discover -s python -v` — **11 tests, 11 passed** (3 crypto tests
-are skipped when `cryptography` is not installed; they were run with it installed).
+`python3 -m unittest discover -s python -v` — **13 tests**: 10 pass and 3 skip under
+the system Python, which lacks `cryptography`; **13/13 pass** in the temporary virtual
+environment where `cryptography` is installed.
 
 They cover the universal envelope, `text`/`message` and `name`/`title` dual fields, tag
-normalisation and cap, timestamp forms, priority names, avatar scheme/credential rules,
-AES-GCM round-trip, wrong-key rejection and per-message random salts.
+normalisation and cap, timestamp forms, priority names, avatar scheme/credential/private
+address rules, AES-GCM round-trip, wrong-key rejection and per-message random salts.
 
 ## Sender integration checks
 
@@ -67,7 +68,7 @@ described in the README.
 | --- | --- | --- |
 | Debug APKs (arm64-v8a, x86_64) | `./scripts/build-apk.sh debug` | success; copied to `dist/` |
 | Release APKs (arm64-v8a, x86_64) | `gradle assembleRelease` with env signing | success; 59.4 MB / 63.6 MB |
-| Release AAB | `gradle bundleRelease` with env signing | success; 76,818,160 bytes in `dist/app-release.aab` |
+| Release AAB | `gradle bundleRelease` with env signing | success; 76,819,498 bytes in `dist/app-release.aab` |
 | Release signature | `apksigner verify --print-certs` on the arm64 release APK | `CN=Build Test, O=XPDevs Test, C=GB` — the supplied key, **not** the Android debug key |
 | AAB signature | `keytool -printcert -jarfile` | signed by the same supplied key |
 | Lint vital | runs inside `bundleRelease` | passed (this is the release-blocking lint subset, not a full lint run) |

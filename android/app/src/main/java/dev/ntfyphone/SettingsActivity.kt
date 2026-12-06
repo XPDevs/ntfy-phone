@@ -561,6 +561,7 @@ class SettingsActivity : AppCompatActivity() {
                 Repeats.clearAll(this)
                 Snooze.clearAll(this)
                 CallerTones.clearAll(this)
+                CallerImage.clear(this)
                 AppLock.setEnabled(this, false)
                 Seen.clear(this)
                 Prefs.resetAll(this)
@@ -1038,6 +1039,8 @@ class SettingsActivity : AppCompatActivity() {
             .setTitle("Repeat until acknowledged")
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 Prefs.setRepeatCount(this, counts[which])
+                // Apply the new ceiling to repeats that are already scheduled.
+                Repeats.limitTo(this, counts[which])
                 updateRepeatLabels()
                 dialog.dismiss()
             }

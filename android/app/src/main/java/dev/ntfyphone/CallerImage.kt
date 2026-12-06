@@ -135,6 +135,13 @@ object CallerImage {
         )
     }
 
+    /** Deletes every cached photo. Called by Reset everything, as the policy promises. */
+    fun clear(context: Context) {
+        val dir = File(context.filesDir, DIR)
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
+        runCatching { dir.delete() }
+    }
+
     private fun trim(dir: File) {
         val files = dir.listFiles()?.sortedBy { it.lastModified() } ?: return
         if (files.size <= MAX_FILES) return

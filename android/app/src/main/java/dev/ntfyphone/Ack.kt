@@ -17,6 +17,7 @@ object Ack {
         if (eventId.isBlank()) return
         // A double tap on the notification action must not publish two acks.
         if (NotificationLog.get(c, eventId)?.acknowledged == true) return
+        if (session.isNotBlank() && History.isAcknowledged(c, session)) return
         Repeats.cancel(c, eventId)
         NotificationLog.markAcknowledged(c, eventId)
         if (session.isNotBlank()) History.acknowledge(c, session)

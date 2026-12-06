@@ -67,8 +67,11 @@ if (waitSeconds > 0) {
         } catch {
           continue;
         }
-        if (parsed.type === "ack" && (parsed.id === eventId || parsed.session === eventId)) {
-          console.log(`ACKED event=${parsed.id} after ${Math.round((waitSeconds * 1000 - (deadline - Date.now())) / 1000)}s`);
+        if (
+          ["ack", "declined", "hangup"].includes(parsed.type) &&
+          (parsed.id === eventId || parsed.session === eventId)
+        ) {
+          console.log(`${parsed.type.toUpperCase()} event=${parsed.id || eventId} after ${Math.round((waitSeconds * 1000 - (deadline - Date.now())) / 1000)}s`);
           process.exit(0);
         }
       }

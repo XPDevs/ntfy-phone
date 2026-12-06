@@ -60,6 +60,12 @@ object History {
         record
     }
 
+    /** True when this call was already acknowledged, so a duplicate tap is harmless. */
+    fun isAcknowledged(c: Context, session: String): Boolean = synchronized(lock) {
+        load(c).calls.firstOrNull { it.session == session }?.acknowledgedAt?.let { it > 0L }
+            ?: false
+    }
+
     /** The user acknowledged this call's notification (answered or tapped Acknowledge). */
     fun acknowledge(c: Context, session: String) = synchronized(lock) {
         val store = load(c)

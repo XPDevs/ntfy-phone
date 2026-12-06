@@ -95,10 +95,12 @@ Exit codes: 0 sent, 3 a call detail is missing or the avatar is unusable,
 
 import argparse
 import base64
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import sys
 import time
 import urllib.error
@@ -342,8 +344,48 @@ def looks_local(path):
     )
 
 
-def check_avatar(url):
-    """Return an error string, or None when the phone can fetch this image."""
+BLOCKED_AVATAR_NAMES = {
+    "localhost",
+    "localhost.localdomain",
+    "metadata.google.internal",
+}
+BLOCKED_AVATAR_SUFFIXES = (
+    ".localhost",
+    ".local",
+    ".localdomain",
+    ".internal",
+    ".home.arpa",
+    ".in-addr.arpa",
+    ".ip6.arpa",
+)
+
+
+def blocked_avatar_address(ip):
+    """True for addresses a public avatar must never resolve to."""
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return blocked_avatar_address(ip.ipv4_mapped)
+        packed = ip.packed
+        # NAT64, 6to4, Teredo, ORCHID and discard-only ranges can reach IPv4.
+        if packed[:2] == b"\x20\x02":
+            return True
+        if packed[:4] == b"\x20\x01\x00\x00":
+            return True
+        if packed[:4] == b"\x00\x64\xff\x9b":
+            return True
+        if packed[:8] == b"\x01\x00\x00\x00\x00\x00\x00\x00":
+            return True
+    return not ip.is_global
+
+
+def validate_avatar_url(url, resolve=True):
+    """Return an error string, or None when this is a public https image URL.
+
+    The phone applies the same rules, but the sender is often an agent inside a
+    server, so it must not be tricked into probing loopback or a cloud metadata IP.
+    DNS is checked here and resolved again by the connection; the HTTPS certificate
+    still has to match the requested host, as with the phone.
+    """
     if looks_local(url):
         return (
             "AVATAR_LOCAL: that is a file on this computer. The phone downloads the photo "
@@ -354,29 +396,93 @@ def check_avatar(url):
         return "AVATAR_SCHEME: --avatar must be a public https URL to a PNG image."
     if parsed.username or parsed.password:
         return "AVATAR_URL: --avatar must not contain a username or password."
-
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "ntfy-phone/2.4", "Range": "bytes=0-2047"},
-        method="GET",
-    )
+    host = parsed.hostname.rstrip(".").lower()
+    if host in BLOCKED_AVATAR_NAMES or host.endswith(BLOCKED_AVATAR_SUFFIXES):
+        return "AVATAR_PRIVATE: that is a local host name; the phone will not fetch it."
+    if not resolve:
+        return None
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            data = r.read(2048)
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        return f"AVATAR_UNREACHABLE: {exc}. The phone cannot load it either."
+    if not infos:
+        return "AVATAR_UNREACHABLE: the host resolved to no addresses."
+    for info in infos:
+        raw = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(raw)
+        except ValueError:
+            return f"AVATAR_PRIVATE: could not understand resolved address {raw!r}."
+        if blocked_avatar_address(ip):
+            return (
+                f"AVATAR_PRIVATE: {host} resolves to {raw}, which is not a public address. "
+                "The phone refuses that too."
+            )
+    return None
+
+
+class _AvatarError(Exception):
+    pass
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_AVATAR_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _fetch_avatar(url):
+    """Fetch an avatar, validating every redirect target before following it."""
+    current = url
+    for _ in range(4):
+        problem = validate_avatar_url(current)
+        if problem:
+            raise _AvatarError(problem)
+        req = urllib.request.Request(
+            current,
+            headers={"User-Agent": "ntfy-phone/2.4", "Range": "bytes=0-2047"},
+            method="GET",
+        )
+        try:
+            response = _AVATAR_OPENER.open(req, timeout=20)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308):
+                location = exc.headers.get("Location")
+                if not location:
+                    raise _AvatarError("AVATAR_REDIRECT: redirect without a Location.")
+                current = urllib.parse.urljoin(current, location)
+                continue
+            raise _AvatarError(
+                f"AVATAR_HTTP_{exc.code}: the phone could not download that image URL."
+            )
+        except urllib.error.URLError as exc:
+            raise _AvatarError(
+                f"AVATAR_UNREACHABLE: {exc.reason}. The phone cannot load it either."
+            )
+        with response:
+            ctype = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            data = response.read(2048)
             total = None
-            crange = r.headers.get("Content-Range") or ""
+            crange = response.headers.get("Content-Range") or ""
             if "/" in crange:
                 tail = crange.rsplit("/", 1)[1].strip()
                 if tail.isdigit():
                     total = int(tail)
-            if total is None and not crange and r.headers.get("Content-Length"):
-                if r.headers["Content-Length"].strip().isdigit():
-                    total = int(r.headers["Content-Length"])
-    except urllib.error.HTTPError as e:
-        return f"AVATAR_HTTP_{e.code}: the phone could not download that image URL."
-    except urllib.error.URLError as e:
-        return f"AVATAR_UNREACHABLE: {e.reason}. The phone cannot load it either."
+            if total is None and not crange and response.headers.get("Content-Length"):
+                if response.headers["Content-Length"].strip().isdigit():
+                    total = int(response.headers["Content-Length"])
+            return ctype, data, total
+    raise _AvatarError("AVATAR_REDIRECTS: more than three redirects; the phone stops too.")
+
+
+def check_avatar(url):
+    """Return an error string, or None when the phone can fetch this image."""
+    try:
+        ctype, data, total = _fetch_avatar(url)
+    except _AvatarError as exc:
+        return str(exc)
 
     if not ctype.startswith("image/"):
         return f"AVATAR_NOT_IMAGE: that URL served {ctype or 'no content type'}, not an image."
@@ -450,12 +556,14 @@ def main():
     ap.add_argument("--session", help="call id to speak into or hang up")
     ap.add_argument("--name", help="caller name the agent shows (default: Agent)")
     ap.add_argument("--about", "--summary", dest="about", help="one short sentence about the call")
-    ap.add_argument("--avatar", "--image", dest="avatar", help="http(s) URL of the caller photo")
+    ap.add_argument(
+        "--avatar", "--image", dest="avatar", help="public https URL of the caller photo"
+    )
     ap.add_argument("--plain", action="store_true", help="send plain text instead of an envelope")
     ap.add_argument(
         "--no-check-avatar",
         action="store_true",
-        help="skip downloading the avatar first (use when the host blocks checks)",
+        help="skip downloading the avatar; the https and public-address checks still run",
     )
     ap.add_argument("--dry-run", action="store_true", help="print the body, send nothing")
     ap.add_argument(
@@ -509,13 +617,12 @@ def main():
     name = (a.name or "").strip()[:60]
     about = (a.about or "").strip()[:140]
     avatar = (a.avatar or "").strip()
-    if avatar and not (avatar.startswith("http://") or avatar.startswith("https://")):
-        sys.stderr.write(
-            f"BAD_AVATAR: {avatar!r} is not an http(s) URL. The phone only loads http(s) images.\n"
-        )
-        return 3
-    if avatar and not a.no_check_avatar:
-        problem = check_avatar(avatar)
+    if avatar:
+        # Scheme, credentials and public-address checks always run, even with
+        # --no-check-avatar: that flag skips the download, not URL safety.
+        problem = validate_avatar_url(avatar, resolve=not a.no_check_avatar)
+        if not problem and not a.no_check_avatar:
+            problem = check_avatar(avatar)
         if problem:
             sys.stderr.write(problem + "\n")
             return 3

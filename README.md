@@ -548,8 +548,8 @@ deletes them and generates a new line.
   and oversized fields), priorities, types, encryption round-trips, wrong keys,
   acknowledgement JSON, repeat limits, URL/IP validation, image sniffing and payload
   limits.
-- 11 Python tests cover the sender's envelope, aliases, tag normalisation, priorities,
-  timestamps, avatar rules and AES-GCM compatibility (the crypto tests need
+- 13 Python tests cover the sender's envelope, aliases, tag normalisation, priorities,
+  timestamps, avatar URL/SSRF rules and AES-GCM compatibility (the crypto tests need
   `cryptography`).
 - No Android instrumentation, emulator or physical-device run was possible in the build
   environment used for 2.4.0. Android 13, 14, 15 and 16 UI behaviour, ringing, the

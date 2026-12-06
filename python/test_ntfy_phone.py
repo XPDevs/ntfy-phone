@@ -74,14 +74,28 @@ class EnvelopeTests(unittest.TestCase):
 class AvatarTests(unittest.TestCase):
     def test_plain_http_is_refused(self):
         # The phone only downloads https images; the sender must not pretend otherwise.
-        error = sender.check_avatar("http://example.com/a.png")
+        error = sender.validate_avatar_url("http://example.com/a.png", resolve=False)
         self.assertIsNotNone(error)
         self.assertIn("https", error)
 
     def test_embedded_credentials_are_refused(self):
-        error = sender.check_avatar("https://user:pass@example.com/a.png")
+        error = sender.validate_avatar_url("https://user:pass@example.com/a.png", resolve=False)
         self.assertIsNotNone(error)
         self.assertIn("username", error)
+
+    def test_private_hosts_are_refused(self):
+        for url in (
+            "https://127.0.0.1/a.png",
+            "https://192.168.1.10/a.png",
+            "https://169.254.169.254/latest/meta-data",
+            "https://[::1]/a.png",
+            "https://printer.local/a.png",
+        ):
+            with self.subTest(url=url):
+                self.assertIsNotNone(sender.validate_avatar_url(url))
+
+    def test_public_address_is_allowed(self):
+        self.assertIsNone(sender.validate_avatar_url("https://8.8.8.8/a.png"))
 
     def test_local_paths_are_refused(self):
         self.assertIsNotNone(sender.check_avatar("/tmp/a.png"))

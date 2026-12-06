@@ -148,7 +148,9 @@ object Notifs {
         avatar: String = "",
         source: String = "",
         session: String = "",
-        eventId: String = ""
+        eventId: String = "",
+        voice: String = "",
+        msgId: String = ""
     ): Notification {
         val content = Intent(c, IncomingCallActivity::class.java).apply {
             addFlags(
@@ -165,6 +167,9 @@ object Notifs {
             // Telecom connection would be orphaned.
             putExtra(IncomingCallActivity.EXTRA_SESSION, session)
             putExtra(IncomingCallActivity.EXTRA_EVENT_ID, eventId)
+            putExtra(IncomingCallActivity.EXTRA_SOURCE, source)
+            putExtra(IncomingCallActivity.EXTRA_VOICE, voice)
+            putExtra(IncomingCallActivity.EXTRA_MSG_ID, msgId)
         }
         val full = PendingIntent.getActivity(
             c, 20, content,
@@ -340,12 +345,17 @@ object Notifs {
         avatar: String = "",
         source: String = "",
         session: String = "",
-        eventId: String = ""
+        eventId: String = "",
+        voice: String = "",
+        msgId: String = ""
     ) {
         if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return
         try {
             NotificationManagerCompat.from(c)
-                .notify(ID_CALL, call(c, title, text, about, avatar, source, session, eventId))
+                .notify(
+                    ID_CALL,
+                    call(c, title, text, about, avatar, source, session, eventId, voice, msgId)
+                )
         } catch (_: SecurityException) {
         }
     }

@@ -89,6 +89,30 @@ object Repeats {
 
     fun all(c: Context): List<RepeatEntry> = synchronized(lock) { load(c) }
 
+    /**
+     * Applies a changed user limit immediately. Turning repeats off removes every
+     * pending alarm; lowering the count drops entries that can no longer fire inside
+     * the new limit. Without this, a preference change would only affect new messages.
+     */
+    fun limitTo(c: Context, max: Int) = synchronized(lock) {
+        val entries = load(c)
+        if (max <= 0) {
+            entries.forEach { cancelAlarm(c, it.eventId) }
+            File(c.filesDir, FILE).delete()
+            return@synchronized
+        }
+        val kept = entries.mapNotNull { entry ->
+            if (entry.max <= max) entry
+            else if (entry.count > max) {
+                cancelAlarm(c, entry.eventId)
+                null
+            } else {
+                entry.copy(max = max)
+            }
+        }
+        save(c, kept)
+    }
+
     fun clearAll(c: Context) = synchronized(lock) {
         load(c).forEach { cancelAlarm(c, it.eventId) }
         File(c.filesDir, FILE).delete()

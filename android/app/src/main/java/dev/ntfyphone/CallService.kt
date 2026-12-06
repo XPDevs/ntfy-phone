@@ -328,7 +328,7 @@ class CallService : Service() {
             NtfyConnectionService.ring(c, entry.session, entry.caller)
             Notifs.showCall(
                 c, entry.caller, entry.text, entry.about, entry.avatar, "",
-                entry.session, "sn-" + entry.id
+                entry.session, "sn-" + entry.id, "", "sn-" + entry.id
             )
             IncomingCallActivity.launch(
                 c,
@@ -952,7 +952,10 @@ class CallService : Service() {
         RingController.start(this, caller)
         // Tell Android this is a real call (Telecom + call-style notification).
         NtfyConnectionService.ring(this, session, caller)
-        Notifs.showCall(this, caller, text, about, avatar, source, session, eventId.ifBlank { session })
+        Notifs.showCall(
+            this, caller, text, about, avatar, source, session,
+            eventId.ifBlank { session }, voice, msgId
+        )
         IncomingCallActivity.launch(
             this,
             caller,
