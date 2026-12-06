@@ -1,0 +1,24 @@
+# Android build output
+android/local.properties
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/libs/
+android/app/src/main/assets/tts/
+*.apk
+*.aab
+dist/
+
+# Signing material is never committed
+*.jks
+*.keystore
+android/keystore.properties
+keystore.properties
+
+# Tooling and OS files
+.idea/
+*.iml
+.DS_Store
+__pycache__/
+*.pyc

@@ -1,0 +1,57 @@
+# Home Assistant: add to configuration.yaml, then restart or reload REST commands.
+#
+# Set these in Settings -> Devices & services -> Helpers (input_text) or directly:
+#   ntfy_phone_topic: 12345678901234567890
+#   ntfy_phone_server: https://ntfy.sh
+#
+# No custom component is needed: Home Assistant already speaks HTTP, and ntfy is
+# the transport. The body is the same JSON envelope every other example sends.
+
+rest_command:
+  ntfy_phone_notify:
+    url: "{{ states('input_text.ntfy_phone_server') | default('https://ntfy.sh', true) }}/{{ states('input_text.ntfy_phone_topic') }}"
+    method: POST
+    content_type: "application/json"
+    timeout: 20
+    payload: >-
+      {"v":2,
+       "type":"{{ type | default('alert') }}",
+       "title":{{ title | default('Home Assistant') | tojson }},
+       "message":{{ message | tojson }},
+       "source":"home-assistant",
+       "priority":{{ priority | default(3) | int }},
+       "tags":{{ tags | default([]) | tojson }},
+       "id":"ha-{{ now().timestamp() | int }}"}
+
+# Example automation: tell the phone when the washing machine finishes.
+automation:
+  - alias: "Washing machine finished -> phone"
+    triggers:
+      - trigger: state
+        entity_id: sensor.washing_machine_state
+        to: "finished"
+    actions:
+      - action: rest_command.ntfy_phone_notify
+        data:
+          type: urgent
+          priority: 5
+          title: "Washing machine"
+          message: "The wash has finished. The drum is ready."
+          tags: ["appliance"]
+
+  - alias: "Front door opened after dark -> phone"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.front_door
+        to: "on"
+    conditions:
+      - condition: sun
+        after: sunset
+    actions:
+      - action: rest_command.ntfy_phone_notify
+        data:
+          type: call
+          priority: 5
+          title: "Front door"
+          message: "The front door was opened after sunset."
+          tags: ["security"]

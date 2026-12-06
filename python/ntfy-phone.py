@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Ring the Ntfy Phone app and have it read a message out loud.
 
-One-way: the phone rings, you answer, the message is spoken. Nothing is waited
-for and nothing is sent back.
+One-way by default: the phone rings, you answer, the message is spoken. It never
+opens a microphone, records you or sends audio. If the phone answers or the user
+acknowledges, an optional `ack` envelope comes back on the same topic; --wait-ack
+waits for it.
 
   python3 ntfy-phone.py call --topic CODE "Build finished. Two tests still failing."
 
@@ -16,25 +18,54 @@ for and nothing is sent back.
   python3 ntfy-phone.py end --topic CODE --session SESSION
   python3 ntfy-phone.py voicemail --topic CODE "The deploy finished."
 
+  # A standard notification, an urgent one, or a silent stored note.
+  python3 ntfy-phone.py notify --topic CODE --type alert \
+      --title "Deploy finished" --source ci "Version 42 is live."
+  python3 ntfy-phone.py notify --topic CODE --type urgent \
+      --title "Disk almost full" "sda1 is at 94%."
+
+  # Wait for the phone to acknowledge it (and print ACKED, or exit 6).
+  python3 ntfy-phone.py call --topic CODE --wait-ack 90 "Please confirm."
+
 Wire format
 -----------
-The ntfy message body is a JSON object. The app reads these envelopes:
+The ntfy message body is a JSON object. The app reads version 2 (universal) and
+version 1 (original call) envelopes. The universal fields are additive:
 
-  {"v":1,"type":"call","session":"<id>","text":"...",
-   "name":"Build bot","about":"Nightly build failed",
-   "avatar":"https://example.com/bot.png","priority":4}
+  {"v":2,"type":"call","session":"<id>","id":"<event id>",
+   "title":"Build bot","name":"Build bot","message":"...","text":"...",
+   "about":"Nightly build failed","avatar":"https://example.com/bot.png",
+   "priority":4,"source":"ci","tags":["deploy"],"timestamp":1765000000000,
+   "voice":"neural"}
 
+  {"v":2,"type":"alert","title":"Deploy finished","message":"..."}
+  {"v":2,"type":"urgent","title":"Disk almost full","message":"..."}
+  {"v":2,"type":"silent","title":"Nightly report","message":"..."}
   {"v":1,"type":"speak", "session":"<id>","text":"..."}
   {"v":1,"type":"hangup","session":"<id>"}
   {"v":1,"type":"voicemail","session":"<id>","text":"..."}
 
-A `voicemail` does not ring: it drops straight into the phone's voicemail menu.
-A call that is declined or rings out is kept there too, so a message is not lost
-when nobody can answer.
+`message` is the new name for `text`; both are written so an older phone still
+reads the message. A `voicemail`, `silent` or `alert` that does not ring is kept
+in the phone's history (voicemail has its own inbox; alerts and silent notes have
+a Notifications screen). A call that is declined or rings out is kept as
+voicemail, so a message is not lost when nobody can answer.
 
 `type` is case-insensitive. `session` is any string chosen by the caller; the app
 ignores speak/hangup for a session it does not have open. A plain text body (or
 JSON without "type") still rings, with the body spoken verbatim.
+
+Acknowledgement
+---------------
+When the phone acknowledges a notification it publishes an `ack` envelope on the
+same topic:
+
+  {"v":2,"type":"ack","id":"<event id>","session":"<id>",
+   "timestamp":1765000000000,"text":"acknowledged"}
+
+Because the answer travels on the topic that carried the notification, no
+callback endpoint or credential is needed. `--wait-ack SECONDS` polls the topic
+after publishing and prints `ACKED` when it arrives; it exits 6 on timeout.
 
 Encryption
 ----------
@@ -44,9 +75,10 @@ it is published, so the ntfy relay only sees ciphertext:
   {"v":1,"enc":"aes-256-gcm","kdf":"pbkdf2-sha256","iter":120000,
    "salt":"<base64>","iv":"<base64>","data":"<base64 ciphertext+tag>"}
 
-The key is stretched with PBKDF2-HMAC-SHA256 (120000 iterations, salt
-`ntfy-phone-v1`) exactly as the phone does, so the same key on both ends is all
-that is needed. This needs the `cryptography` package:
+The key is stretched with PBKDF2-HMAC-SHA256 (120000 iterations) using a fresh
+16-byte random salt per message; the salt travels in the wrapper and the phone
+derives the same key. Messages from older versions that used the fixed
+`ntfy-phone-v1` salt still open. This needs the `cryptography` package:
 
   pip install cryptography
 
@@ -57,16 +89,20 @@ Needs the topic code from the app's main screen (--topic or NTFY_TOPIC).
 With none it exits 4 and says what to ask for, so a code is never guessed.
 
 Exit codes: 0 sent, 3 a call detail is missing or the avatar is unusable,
-4 no topic/no text/bad value/missing crypto library, 5 network failure.
+4 no topic/no text/bad value/missing crypto library, 5 network failure,
+6 no acknowledgement arrived within --wait-ack.
 """
 
 import argparse
 import base64
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -80,8 +116,10 @@ SEALED_TITLE = "Ntfy Phone"  # a sealed call must not leak the caller name
 ENC = "aes-256-gcm"
 KDF = "pbkdf2-sha256"
 KDF_ITERATIONS = 120_000
-SALT = b"ntfy-phone-v1"
+SALT = b"ntfy-phone-v1"  # legacy only: new messages carry a random salt
+SALT_BYTES = 16
 TAG_BYTES = 16
+NOTIFY_TYPES = {"alert", "urgent", "silent"}
 
 PRIORITIES = {
     "min": 1,
@@ -111,10 +149,13 @@ def seal(plain, key):
     except ImportError:
         raise MissingCrypto
 
+    # A fresh random salt per message: identical messages never produce the same
+    # ciphertext, and the salt travels in the wrapper so the phone can derive the key.
+    salt = os.urandom(SALT_BYTES)
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
-        salt=SALT,
+        salt=salt,
         iterations=KDF_ITERATIONS,
     )
     iv = os.urandom(12)
@@ -127,7 +168,7 @@ def seal(plain, key):
             "enc": ENC,
             "kdf": KDF,
             "iter": KDF_ITERATIONS,
-            "salt": b64(SALT),
+            "salt": b64(salt),
             "iv": b64(iv),
             "data": b64(ciphertext),
         },
@@ -160,11 +201,31 @@ def open_sealed(body, key):
     )
 
 
-def envelope(kind, text="", session=None, name=None, about=None, avatar=None, priority=None):
-    """The exact object the app parses out of the ntfy message body."""
-    obj = {"v": 1, "type": kind}
+def envelope(
+    kind,
+    text="",
+    session=None,
+    name=None,
+    about=None,
+    avatar=None,
+    priority=None,
+    source=None,
+    tags=None,
+    event_id=None,
+    timestamp=None,
+    voice=None,
+    title=None,
+):
+    """The exact object the app parses out of the ntfy message body.
+
+    The universal fields and the original v1 fields are both written: an older
+    copy of the app ignores what it does not know and still reads the message.
+    """
+    obj = {"v": 2, "type": kind}
     if session:
         obj["session"] = session
+    if title or name:
+        obj["title"] = (title or name)[:120]
     if name:
         obj["name"] = name
     if about:
@@ -173,9 +234,92 @@ def envelope(kind, text="", session=None, name=None, about=None, avatar=None, pr
         obj["avatar"] = avatar
     if priority is not None:
         obj["priority"] = priority
+    if source:
+        obj["source"] = source
+    if tags:
+        # ntfy uses a leading # for display; the app stores bare labels.
+        obj["tags"] = [str(tag).strip().lstrip("#") for tag in tags if str(tag).strip()][:8]
+    if event_id:
+        obj["id"] = event_id
+    if timestamp:
+        obj["timestamp"] = timestamp
+    if voice:
+        obj["voice"] = voice
     if text:
         obj["text"] = text
+        obj["message"] = text
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def timestamp_value(value):
+    """Epoch seconds, epoch milliseconds or an ISO-8601 string; the app accepts all."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    return text
+
+
+def wait_for_ack(server, topic, since_id, event_id, session, key, timeout):
+    """Poll the topic for the phone's ack envelope. Returns (envelope, seconds)."""
+    started = time.time()
+    deadline = started + timeout
+    cursor = since_id or "10m"
+    quoted_topic = urllib.parse.quote(topic, safe="")
+    while time.time() < deadline:
+        url = (
+            f"{server}/{quoted_topic}/json?poll=1&since="
+            + urllib.parse.quote(cursor, safe="")
+        )
+        request = urllib.request.Request(
+            url,
+            headers={"Accept": "application/x-ndjson", "User-Agent": "ntfy-phone/2.4"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                for raw in response:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        item = json.loads(line)
+                    except ValueError:
+                        continue
+                    if item.get("event") != "message":
+                        continue
+                    message_id = item.get("id") or ""
+                    if message_id:
+                        cursor = message_id
+                    body = item.get("message") or ""
+                    if key:
+                        try:
+                            body = open_sealed(body, key)
+                        except MissingCrypto:
+                            raise
+                        except Exception:
+                            continue
+                    try:
+                        env = json.loads(body)
+                    except ValueError:
+                        continue
+                    # A decision ends the wait: acknowledged, declined, or the call
+                    # was hung up. A hangup is not a positive ack, but it is a result
+                    # the sender should not have to wait out the timeout for.
+                    if env.get("type") not in ("ack", "declined", "hangup"):
+                        continue
+                    if (event_id and env.get("id") == event_id) or (
+                        session and env.get("session") == session
+                    ):
+                        return env, time.time() - started
+        except MissingCrypto:
+            raise
+        except Exception:
+            pass
+        time.sleep(2)
+    return None, time.time() - started
 
 
 def parse_priority(value):
@@ -200,38 +344,147 @@ def looks_local(path):
     )
 
 
-def check_avatar(url):
-    """Return an error string, or None when the phone can fetch this image."""
+BLOCKED_AVATAR_NAMES = {
+    "localhost",
+    "localhost.localdomain",
+    "metadata.google.internal",
+}
+BLOCKED_AVATAR_SUFFIXES = (
+    ".localhost",
+    ".local",
+    ".localdomain",
+    ".internal",
+    ".home.arpa",
+    ".in-addr.arpa",
+    ".ip6.arpa",
+)
+
+
+def blocked_avatar_address(ip):
+    """True for addresses a public avatar must never resolve to."""
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return blocked_avatar_address(ip.ipv4_mapped)
+        packed = ip.packed
+        # NAT64, 6to4, Teredo, ORCHID and discard-only ranges can reach IPv4.
+        if packed[:2] == b"\x20\x02":
+            return True
+        if packed[:4] == b"\x20\x01\x00\x00":
+            return True
+        if packed[:4] == b"\x00\x64\xff\x9b":
+            return True
+        if packed[:8] == b"\x01\x00\x00\x00\x00\x00\x00\x00":
+            return True
+    return not ip.is_global
+
+
+def validate_avatar_url(url, resolve=True):
+    """Return an error string, or None when this is a public https image URL.
+
+    The phone applies the same rules, but the sender is often an agent inside a
+    server, so it must not be tricked into probing loopback or a cloud metadata IP.
+    DNS is checked here and resolved again by the connection; the HTTPS certificate
+    still has to match the requested host, as with the phone. As on the phone, a DNS
+    server that changes its answer between those lookups leaves a narrow rebinding
+    window, disclosed in PRIVACY.md for the app and accepted here for the same reason.
+    """
     if looks_local(url):
         return (
             "AVATAR_LOCAL: that is a file on this computer. The phone downloads the photo "
             "itself, so pass a public https image URL (a PNG), not a local path."
         )
-    if not url.lower().startswith(("http://", "https://")):
-        return "AVATAR_SCHEME: --avatar must be a public http(s) URL to a PNG image."
-
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "ntfy-phone/1.0", "Range": "bytes=0-2047"},
-        method="GET",
-    )
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        return "AVATAR_SCHEME: --avatar must be a public https URL to a PNG image."
+    if parsed.username or parsed.password:
+        return "AVATAR_URL: --avatar must not contain a username or password."
+    host = parsed.hostname.rstrip(".").lower()
+    if host in BLOCKED_AVATAR_NAMES or host.endswith(BLOCKED_AVATAR_SUFFIXES):
+        return "AVATAR_PRIVATE: that is a local host name; the phone will not fetch it."
+    if not resolve:
+        return None
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            data = r.read(2048)
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        return f"AVATAR_UNREACHABLE: {exc}. The phone cannot load it either."
+    if not infos:
+        return "AVATAR_UNREACHABLE: the host resolved to no addresses."
+    for info in infos:
+        raw = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(raw)
+        except ValueError:
+            return f"AVATAR_PRIVATE: could not understand resolved address {raw!r}."
+        if blocked_avatar_address(ip):
+            return (
+                f"AVATAR_PRIVATE: {host} resolves to {raw}, which is not a public address. "
+                "The phone refuses that too."
+            )
+    return None
+
+
+class _AvatarError(Exception):
+    pass
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_AVATAR_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _fetch_avatar(url):
+    """Fetch an avatar, validating every redirect target before following it."""
+    current = url
+    for _ in range(4):
+        problem = validate_avatar_url(current)
+        if problem:
+            raise _AvatarError(problem)
+        req = urllib.request.Request(
+            current,
+            headers={"User-Agent": "ntfy-phone/2.4", "Range": "bytes=0-2047"},
+            method="GET",
+        )
+        try:
+            response = _AVATAR_OPENER.open(req, timeout=20)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308):
+                location = exc.headers.get("Location")
+                if not location:
+                    raise _AvatarError("AVATAR_REDIRECT: redirect without a Location.")
+                current = urllib.parse.urljoin(current, location)
+                continue
+            raise _AvatarError(
+                f"AVATAR_HTTP_{exc.code}: the phone could not download that image URL."
+            )
+        except urllib.error.URLError as exc:
+            raise _AvatarError(
+                f"AVATAR_UNREACHABLE: {exc.reason}. The phone cannot load it either."
+            )
+        with response:
+            ctype = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            data = response.read(2048)
             total = None
-            crange = r.headers.get("Content-Range") or ""
+            crange = response.headers.get("Content-Range") or ""
             if "/" in crange:
                 tail = crange.rsplit("/", 1)[1].strip()
                 if tail.isdigit():
                     total = int(tail)
-            if total is None and not crange and r.headers.get("Content-Length"):
-                if r.headers["Content-Length"].strip().isdigit():
-                    total = int(r.headers["Content-Length"])
-    except urllib.error.HTTPError as e:
-        return f"AVATAR_HTTP_{e.code}: the phone could not download that image URL."
-    except urllib.error.URLError as e:
-        return f"AVATAR_UNREACHABLE: {e.reason}. The phone cannot load it either."
+            if total is None and not crange and response.headers.get("Content-Length"):
+                if response.headers["Content-Length"].strip().isdigit():
+                    total = int(response.headers["Content-Length"])
+            return ctype, data, total
+    raise _AvatarError("AVATAR_REDIRECTS: more than three redirects; the phone stops too.")
+
+
+def check_avatar(url):
+    """Return an error string, or None when the phone can fetch this image."""
+    try:
+        ctype, data, total = _fetch_avatar(url)
+    except _AvatarError as exc:
+        return str(exc)
 
     if not ctype.startswith("image/"):
         return f"AVATAR_NOT_IMAGE: that URL served {ctype or 'no content type'}, not an image."
@@ -273,21 +526,46 @@ def main():
     ap = argparse.ArgumentParser(
         description="Have the phone ring and read a message out loud."
     )
-    ap.add_argument("cmd", nargs="?", choices=["call", "say", "end", "send", "voicemail"])
+    ap.add_argument(
+        "cmd", nargs="?", choices=["call", "say", "end", "send", "voicemail", "notify"]
+    )
     ap.add_argument("text", nargs="?", default="", help='what to say, or "-" to read stdin')
     ap.add_argument("--topic", help="the topic code shown on the app's main screen")
     ap.add_argument("--key", help="shared call key; seals the message end to end")
     ap.add_argument("--server", help="ntfy server (default https://ntfy.sh)")
     ap.add_argument("--priority", help="ntfy priority: min, low, default, high, urgent or 1-5")
+    ap.add_argument(
+        "--type",
+        choices=sorted(NOTIFY_TYPES),
+        help="notification type for the notify command (default alert)",
+    )
+    ap.add_argument("--title", help="notification title (defaults to --name)")
+    ap.add_argument("--source", help="the app, server or agent sending it")
+    ap.add_argument("--tag", action="append", help="tag to attach; repeat for more")
+    ap.add_argument("--id", help="event id; echoed back in an acknowledgement")
+    ap.add_argument(
+        "--timestamp", help="event time: epoch seconds, epoch milliseconds or ISO-8601"
+    )
+    ap.add_argument("--voice", help="preferred voice: neural (bundled) or system")
+    ap.add_argument(
+        "--wait-ack",
+        nargs="?",
+        const=60,
+        type=int,
+        metavar="SECONDS",
+        help="wait for the phone's ack, decline or hangup (default 60 seconds)",
+    )
     ap.add_argument("--session", help="call id to speak into or hang up")
     ap.add_argument("--name", help="caller name the agent shows (default: Agent)")
     ap.add_argument("--about", "--summary", dest="about", help="one short sentence about the call")
-    ap.add_argument("--avatar", "--image", dest="avatar", help="http(s) URL of the caller photo")
+    ap.add_argument(
+        "--avatar", "--image", dest="avatar", help="public https URL of the caller photo"
+    )
     ap.add_argument("--plain", action="store_true", help="send plain text instead of an envelope")
     ap.add_argument(
         "--no-check-avatar",
         action="store_true",
-        help="skip downloading the avatar first (use when the host blocks checks)",
+        help="skip downloading the avatar; the https, credential and public-address checks still run",
     )
     ap.add_argument("--dry-run", action="store_true", help="print the body, send nothing")
     ap.add_argument(
@@ -341,13 +619,12 @@ def main():
     name = (a.name or "").strip()[:60]
     about = (a.about or "").strip()[:140]
     avatar = (a.avatar or "").strip()
-    if avatar and not (avatar.startswith("http://") or avatar.startswith("https://")):
-        sys.stderr.write(
-            f"BAD_AVATAR: {avatar!r} is not an http(s) URL. The phone only loads http(s) images.\n"
-        )
-        return 3
-    if avatar and not a.no_check_avatar:
-        problem = check_avatar(avatar)
+    if avatar:
+        # Scheme, credentials and public-address checks always run, even with
+        # --no-check-avatar: that flag skips the download, not URL safety.
+        problem = validate_avatar_url(avatar)
+        if not problem and not a.no_check_avatar:
+            problem = check_avatar(avatar)
         if problem:
             sys.stderr.write(problem + "\n")
             return 3
@@ -357,14 +634,33 @@ def main():
     if cmd == "send":
         cmd = "say" if session else "call"
 
+    source = (a.source or "").strip()[:60]
+    tags = [t.strip().lstrip("#")[:32] for t in (a.tag or []) if t.strip()][:8]
+    voice = (a.voice or "").strip().lower()[:40]
+    event_id = (a.id or "").strip()[:128]
+    event_time = timestamp_value(a.timestamp)
+    title = (a.title or "").strip()[:120]
+
     if cmd == "call":
         if not session:
             session = secrets.token_hex(8)
         kind = "call"
+        event_id = event_id or session
+    elif cmd == "notify":
+        kind = (a.type or "alert").strip().lower()
+        if kind not in NOTIFY_TYPES:
+            sys.stderr.write("BAD_TYPE: --type must be alert, urgent or silent.\n")
+            return 4
+        event_id = event_id or secrets.token_hex(8)
+        if not session:
+            session = event_id
+        if priority is None and kind == "urgent":
+            priority = 5
     elif cmd == "voicemail":
         if not session:
             session = secrets.token_hex(8)
         kind = "voicemail"
+        event_id = event_id or session
     elif cmd == "say":
         if not session:
             sys.stderr.write(
@@ -391,7 +687,7 @@ def main():
 
     if a.plain and kind == "call":
         message = text
-    elif kind in ("call", "voicemail"):
+    elif kind in ("call", "voicemail", "alert", "urgent", "silent"):
         message = envelope(
             kind,
             text,
@@ -400,6 +696,12 @@ def main():
             about=about or None,
             avatar=avatar or None,
             priority=priority,
+            source=source or None,
+            tags=tags or None,
+            event_id=event_id or None,
+            timestamp=event_time,
+            voice=voice or None,
+            title=title or None,
         )
     else:
         message = envelope(kind, text, session)
@@ -417,17 +719,17 @@ def main():
             )
             return 4
 
-    title = SEALED_TITLE if sealed else (name or AGENT)
+    publish_title = SEALED_TITLE if sealed else (name or title or source or AGENT)
 
     if a.dry_run:
-        printable = {"topic": topic, "title": title, "message": message}
+        printable = {"topic": topic, "title": publish_title, "message": message}
         if priority is not None:
             printable["priority"] = priority
         print(json.dumps(printable, ensure_ascii=False, indent=2))
         return 0
 
     server = (a.server or os.environ.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
-    mid = publish(server, topic, message, priority, title=title)
+    mid = publish(server, topic, message, priority, title=publish_title)
     if not mid:
         return 5
 
@@ -446,8 +748,32 @@ def main():
             f"chars={len(text)}{lock}",
             flush=True,
         )
+    elif kind in NOTIFY_TYPES:
+        print(
+            f"NOTIFICATION_SENT id={mid} event={event_id} type={kind} "
+            f"priority={priority if priority is not None else 'default'} chars={len(text)}{lock}",
+            flush=True,
+        )
     else:
         print(f"HUNG_UP id={mid} session={session}{lock}", flush=True)
+
+    if a.wait_ack:
+        ack, waited = wait_for_ack(
+            server, topic, mid, event_id, session, key, max(1, a.wait_ack)
+        )
+        if ack:
+            outcome = (ack.get("type") or "ack").upper()
+            print(
+                f"{outcome} event={ack.get('id') or event_id} "
+                f"session={ack.get('session') or session} after={waited:.0f}s",
+                flush=True,
+            )
+        else:
+            print(
+                f"ACK_TIMEOUT event={event_id or session} after={a.wait_ack}s",
+                flush=True,
+            )
+            return 6
     return 0
 
 
