@@ -839,7 +839,10 @@ class IncomingCallActivity : AppCompatActivity() {
             return
         }
         Voicemail.save(this, session, caller, agentAbout, agentAvatar, body)
-        Snooze.schedule(this, caller, agentAbout, agentAvatar, body, session)
+        Snooze.schedule(
+            this, caller, agentAbout, agentAvatar, body, session,
+            source = agentSource, voice = agentVoice
+        )
         android.widget.Toast
             .makeText(this, "Rings again in 10 minutes", android.widget.Toast.LENGTH_SHORT)
             .show()

@@ -30,11 +30,8 @@ object Notifs {
     const val CHANNEL_NOTIFICATIONS = "notifications"
     const val CHANNEL_URGENT = "urgent_notifications"
     const val ID_BACKGROUND = 1001
-    const val ID_CALL = 4471
-    const val ID_MISSED = 4480
-    const val ID_VOICEMAIL = 4486
-    const val ID_ALERT = 4490
-    private const val ID_NOTIFICATION_BASE = 5000
+    const val ID_CALL = NotificationIds.CALL
+    const val ID_ALERT = NotificationIds.ALERT
 
     fun ensureChannels(c: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -362,7 +359,7 @@ object Notifs {
 
     fun showVoicemail(c: Context, caller: String, whenMs: Long, session: String = "") {
         if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return
-        val id = ID_VOICEMAIL + ((session.hashCode() and 0x3FF))
+        val id = NotificationIds.voicemail(session)
         try {
             NotificationManagerCompat.from(c).notify(id, voicemail(c, caller, whenMs, session))
         } catch (_: SecurityException) {
@@ -371,7 +368,7 @@ object Notifs {
 
     fun showMissed(c: Context, caller: String, whenMs: Long, session: String = "") {
         if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return
-        val id = ID_MISSED + ((session.hashCode() and 0x3FF))
+        val id = NotificationIds.missed(session)
         try {
             NotificationManagerCompat.from(c).notify(id, missed(c, caller, whenMs, session))
         } catch (_: SecurityException) {
@@ -399,8 +396,12 @@ object Notifs {
      * private on the lock screen unless the channel was changed by the user.
      */
     fun notification(c: Context, record: NotificationRecord): Notification {
+        // One identity for the notification, its cancel path and all three
+        // PendingIntents. Their components and actions differ, so a shared request
+        // code is exactly what keeps them tied to this record.
+        val id = NotificationIds.standard(record.id)
         val open = PendingIntent.getActivity(
-            c, 60 + notificationId(record.id),
+            c, id,
             Intent(c, NotificationsActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             },
@@ -410,7 +411,7 @@ object Notifs {
         // record id as a session would make the ack look like a call reply and could
         // touch an unrelated call-history row that happens to share the id.
         val ack = PendingIntent.getBroadcast(
-            c, 70 + notificationId(record.id),
+            c, id,
             Intent(c, AckReceiver::class.java)
                 .putExtra(AckReceiver.EXTRA_ID, record.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -418,7 +419,7 @@ object Notifs {
         // Swiping a notification away is a decision not to act on it. Without this,
         // the repeat alarm would ring the dismissed message again.
         val dismiss = PendingIntent.getBroadcast(
-            c, 80 + notificationId(record.id),
+            c, id,
             Intent(c, DismissReceiver::class.java)
                 .putExtra(DismissReceiver.EXTRA_ID, record.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -448,9 +449,6 @@ object Notifs {
             .setDeleteIntent(dismiss)
             .addAction(R.drawable.ic_check, "Acknowledge", ack)
         if (record.source.isNotBlank()) builder.setSubText("via ${record.source}")
-        if (record.tags.isNotEmpty()) {
-            builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
-        }
         return builder.build()
     }
 
@@ -458,18 +456,16 @@ object Notifs {
         if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return
         try {
             NotificationManagerCompat.from(c)
-                .notify(notificationId(record.id), notification(c, record))
+                .notify(NotificationIds.standard(record.id), notification(c, record))
         } catch (_: SecurityException) {
         }
     }
 
     fun cancelNotification(c: Context, id: String) {
         try {
-            NotificationManagerCompat.from(c).cancel(notificationId(id))
+            NotificationManagerCompat.from(c).cancel(NotificationIds.standard(id))
         } catch (_: Exception) {
         }
     }
 
-    private fun notificationId(id: String): Int =
-        ID_NOTIFICATION_BASE + (id.hashCode() and 0x3FF)
 }

@@ -27,7 +27,8 @@ data class RepeatEntry(
     val source: String,
     val count: Int,
     val max: Int,
-    val dueAt: Long
+    val dueAt: Long,
+    val voice: String = ""
 )
 
 /**
@@ -181,7 +182,8 @@ object Repeats {
                     source = o.optString("source"),
                     count = o.optInt("count", 1).coerceIn(1, MAX_REPEATS),
                     max = o.optInt("max", 1).coerceIn(1, MAX_REPEATS),
-                    dueAt = o.optLong("dueAt")
+                    dueAt = o.optLong("dueAt"),
+                    voice = o.optString("voice")
                 )
             )
         }
@@ -204,6 +206,7 @@ object Repeats {
                     put("count", e.count)
                     put("max", e.max)
                     put("dueAt", e.dueAt)
+                    put("voice", e.voice)
                 }
             )
         }

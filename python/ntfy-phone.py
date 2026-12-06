@@ -384,7 +384,9 @@ def validate_avatar_url(url, resolve=True):
     The phone applies the same rules, but the sender is often an agent inside a
     server, so it must not be tricked into probing loopback or a cloud metadata IP.
     DNS is checked here and resolved again by the connection; the HTTPS certificate
-    still has to match the requested host, as with the phone.
+    still has to match the requested host, as with the phone. As on the phone, a DNS
+    server that changes its answer between those lookups leaves a narrow rebinding
+    window, disclosed in PRIVACY.md for the app and accepted here for the same reason.
     """
     if looks_local(url):
         return (
@@ -563,7 +565,7 @@ def main():
     ap.add_argument(
         "--no-check-avatar",
         action="store_true",
-        help="skip downloading the avatar; the https and public-address checks still run",
+        help="skip downloading the avatar; the https, credential and public-address checks still run",
     )
     ap.add_argument("--dry-run", action="store_true", help="print the body, send nothing")
     ap.add_argument(
@@ -620,7 +622,7 @@ def main():
     if avatar:
         # Scheme, credentials and public-address checks always run, even with
         # --no-check-avatar: that flag skips the download, not URL safety.
-        problem = validate_avatar_url(avatar, resolve=not a.no_check_avatar)
+        problem = validate_avatar_url(avatar)
         if not problem and not a.no_check_avatar:
             problem = check_avatar(avatar)
         if problem:

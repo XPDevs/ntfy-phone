@@ -454,6 +454,8 @@ it by SHA-256; there is no committed wrapper. Artifacts are copied to `dist/`.
 Run the automated tests with:
 
 ```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
 ./scripts/test.sh       # Kotlin/JVM unit tests + Python sender tests
 ```
 
@@ -544,7 +546,7 @@ deletes them and generates a new line.
 ./scripts/test.sh
 ```
 
-- 51 JVM unit tests cover topic generation, envelope parsing (missing, invalid, legacy
+- 55 JVM unit tests cover topic generation, notification ID stability/ranges, envelope parsing (missing, invalid, legacy
   and oversized fields), priorities, types, encryption round-trips, wrong keys,
   acknowledgement JSON, repeat limits, URL/IP validation, image sniffing and payload
   limits.

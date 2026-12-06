@@ -291,6 +291,7 @@ class CallService : Service() {
                 putExtra(EXTRA_ABOUT, entry.about)
                 putExtra(EXTRA_AVATAR, entry.avatar)
                 putExtra(EXTRA_SOURCE, entry.source)
+                putExtra(EXTRA_VOICE, entry.voice)
                 putExtra(EXTRA_EVENT_ID, entry.eventId)
                 putExtra(EXTRA_REPEAT_COUNT, entry.count)
             }
@@ -318,6 +319,8 @@ class CallService : Service() {
                     putExtra(EXTRA_SESSION, entry.session)
                     putExtra(EXTRA_ABOUT, entry.about)
                     putExtra(EXTRA_AVATAR, entry.avatar)
+                    putExtra(EXTRA_SOURCE, entry.source)
+                    putExtra(EXTRA_VOICE, entry.voice)
                 }
                 runCatching { c.startService(i) }
                 return
@@ -327,8 +330,8 @@ class CallService : Service() {
             RingController.start(c, entry.caller)
             NtfyConnectionService.ring(c, entry.session, entry.caller)
             Notifs.showCall(
-                c, entry.caller, entry.text, entry.about, entry.avatar, "",
-                entry.session, "sn-" + entry.id, "", "sn-" + entry.id
+                c, entry.caller, entry.text, entry.about, entry.avatar, entry.source,
+                entry.session, "sn-" + entry.id, entry.voice, "sn-" + entry.id
             )
             IncomingCallActivity.launch(
                 c,
@@ -337,7 +340,9 @@ class CallService : Service() {
                 entry.session,
                 "sn-" + entry.id,
                 entry.about,
-                entry.avatar
+                entry.avatar,
+                entry.source,
+                entry.voice
             )
         }
 
@@ -539,7 +544,9 @@ class CallService : Service() {
                             about = intent.getStringExtra(EXTRA_ABOUT).orEmpty(),
                             avatar = intent.getStringExtra(EXTRA_AVATAR).orEmpty(),
                             session = dueSession.ifBlank { "sn-" + System.currentTimeMillis() },
-                            msgId = "sn-" + dueSession
+                            msgId = "sn-" + dueSession,
+                            source = intent.getStringExtra(EXTRA_SOURCE).orEmpty(),
+                            voice = intent.getStringExtra(EXTRA_VOICE).orEmpty()
                         )
                     )
                     return START_STICKY
@@ -551,7 +558,9 @@ class CallService : Service() {
                         .ifBlank { "sn-" + System.currentTimeMillis() },
                     msgId = "sn-" + System.currentTimeMillis(),
                     about = intent.getStringExtra(EXTRA_ABOUT).orEmpty(),
-                    avatar = intent.getStringExtra(EXTRA_AVATAR).orEmpty()
+                    avatar = intent.getStringExtra(EXTRA_AVATAR).orEmpty(),
+                    source = intent.getStringExtra(EXTRA_SOURCE).orEmpty(),
+                    voice = intent.getStringExtra(EXTRA_VOICE).orEmpty()
                 )
                 return START_STICKY
             }
@@ -917,7 +926,8 @@ class CallService : Service() {
                 source = call.source,
                 count = next,
                 max = max,
-                dueAt = 0L
+                dueAt = 0L,
+                voice = call.voice
             )
         )
         Log.i(TAG, "call repeats in ${due - System.currentTimeMillis()} ms ($next/$max)")

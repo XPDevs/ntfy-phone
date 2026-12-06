@@ -17,7 +17,9 @@ data class SnoozedCall(
     val avatar: String,
     val text: String,
     val session: String,
-    val dueAt: Long
+    val dueAt: Long,
+    val source: String = "",
+    val voice: String = ""
 )
 
 /**
@@ -45,7 +47,9 @@ object Snooze {
         avatar: String,
         text: String,
         session: String,
-        delayMs: Long = DELAY_MS
+        delayMs: Long = DELAY_MS,
+        source: String = "",
+        voice: String = ""
     ): Long {
         val body = text.trim()
         if (body.isBlank()) return 0L
@@ -62,7 +66,9 @@ object Snooze {
                     avatar = avatar.trim(),
                     text = body.take(4000),
                     session = session,
-                    dueAt = due
+                    dueAt = due,
+                    source = source.trim(),
+                    voice = voice.trim()
                 )
             )
             while (entries.size > MAX_ENTRIES) entries.removeAt(entries.lastIndex)
@@ -164,7 +170,9 @@ object Snooze {
                     avatar = o.optString("avatar"),
                     text = o.optString("text"),
                     session = o.optString("session"),
-                    dueAt = o.optLong("dueAt")
+                    dueAt = o.optLong("dueAt"),
+                    source = o.optString("source"),
+                    voice = o.optString("voice")
                 )
             )
         }
@@ -183,6 +191,8 @@ object Snooze {
                     put("text", s.text)
                     put("session", s.session)
                     put("dueAt", s.dueAt)
+                    put("source", s.source)
+                    put("voice", s.voice)
                 }
             )
         }

@@ -14,9 +14,13 @@ class RepeatReceiver : BroadcastReceiver() {
         if (id.isBlank()) return
         val entry = Repeats.takeDue(context, id) ?: return
 
+        // The preference may have been turned off after this alarm was set. The
+        // setting screen cancels alarms too, but this check closes the race.
+        if (Prefs.repeatCount(context) <= 0) return
+
         if (entry.type == Protocol.TYPE_CALL) {
-            // A call is repeated by ringing it again, once the line is free.
-            if (CallService.openSession != null || IncomingCallActivity.isShowing) return
+            // Ringing is routed through the service, which holds the repeat when a
+            // line is already busy instead of losing it here.
             CallService.ringRepeat(context, entry)
             return
         }

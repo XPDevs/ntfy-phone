@@ -15,6 +15,10 @@ if [ ! -x "$GRADLE" ]; then
   echo "Gradle is not installed yet; run ./scripts/build-apk.sh debug once first." >&2
   exit 2
 fi
+if [ -z "${JAVA_HOME:-}" ]; then
+  echo "JAVA_HOME is not set. Export a JDK 17 path first; see README.md → Tests." >&2
+  exit 2
+fi
 if [ -z "${ANDROID_HOME:-}" ] && [ ! -f "$ROOT/android/local.properties" ]; then
   echo "No Android SDK found. Set ANDROID_HOME first." >&2
   exit 2
