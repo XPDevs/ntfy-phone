@@ -8,7 +8,7 @@ It is deliberately one-way. The phone never opens a microphone, never records yo
 
 Built by [XPDevs](https://github.com/XPDevs). Package `dev.ntfyphone`. **Status: proof of concept**, debug-signed, not on any store.
 
-![Home screen](screenshots/shot-home.png)
+![The main screen](screenshots/shot-home.png)
 
 ## What it does
 
@@ -22,16 +22,32 @@ Built by [XPDevs](https://github.com/XPDevs). Package `dev.ntfyphone`. **Status:
 
 <table>
 <tr>
-<td><img src="screenshots/shot-call.png" width="220" alt="Incoming call"></td>
-<td><img src="screenshots/shot-answered.png" width="220" alt="Call in progress"></td>
-<td><img src="screenshots/shot-settings.png" width="220" alt="Settings"></td>
+<td><img src="screenshots/shot-call.png" width="200" alt="Incoming call"></td>
+<td><img src="screenshots/shot-speaking.png" width="200" alt="Call in progress"></td>
+<td><img src="screenshots/shot-history.png" width="200" alt="Call history"></td>
+<td><img src="screenshots/shot-voicemail.png" width="200" alt="Voicemail"></td>
 </tr>
 <tr>
 <td align="center">Incoming call</td>
 <td align="center">Speaking</td>
-<td align="center">Settings</td>
+<td align="center">Call history</td>
+<td align="center">Voicemail</td>
+</tr>
+<tr>
+<td><img src="screenshots/shot-settings-line.png" width="200" alt="Settings, Line tab"></td>
+<td><img src="screenshots/shot-settings-calls.png" width="200" alt="Settings, Calls tab"></td>
+<td><img src="screenshots/shot-settings-voice.png" width="200" alt="Settings, Voice tab"></td>
+<td><img src="screenshots/shot-settings-privacy.png" width="200" alt="Settings, Privacy tab with the call encryption key"></td>
+</tr>
+<tr>
+<td align="center">Settings: Line</td>
+<td align="center">Settings: Calls</td>
+<td align="center">Settings: Voice</td>
+<td align="center">Settings: Privacy</td>
 </tr>
 </table>
+
+<sub>Captured from the 2.3.2 build on Android 16 (API 36). The line number and the key in these screenshots belong to the throwaway emulator, not to a real phone.</sub>
 
 ## How it works
 
