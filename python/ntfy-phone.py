@@ -16,25 +16,54 @@ for and nothing is sent back.
   python3 ntfy-phone.py end --topic CODE --session SESSION
   python3 ntfy-phone.py voicemail --topic CODE "The deploy finished."
 
+  # A standard notification, an urgent one, or a silent stored note.
+  python3 ntfy-phone.py notify --topic CODE --type alert \
+      --title "Deploy finished" --source ci "Version 42 is live."
+  python3 ntfy-phone.py notify --topic CODE --type urgent \
+      --title "Disk almost full" "sda1 is at 94%."
+
+  # Wait for the phone to acknowledge it (and print ACKED, or exit 6).
+  python3 ntfy-phone.py call --topic CODE --wait-ack 90 "Please confirm."
+
 Wire format
 -----------
-The ntfy message body is a JSON object. The app reads these envelopes:
+The ntfy message body is a JSON object. The app reads version 2 (universal) and
+version 1 (original call) envelopes. The universal fields are additive:
 
-  {"v":1,"type":"call","session":"<id>","text":"...",
-   "name":"Build bot","about":"Nightly build failed",
-   "avatar":"https://example.com/bot.png","priority":4}
+  {"v":2,"type":"call","session":"<id>","id":"<event id>",
+   "title":"Build bot","name":"Build bot","message":"...","text":"...",
+   "about":"Nightly build failed","avatar":"https://example.com/bot.png",
+   "priority":4,"source":"ci","tags":["deploy"],"timestamp":1765000000000,
+   "voice":"neural"}
 
+  {"v":2,"type":"alert","title":"Deploy finished","message":"..."}
+  {"v":2,"type":"urgent","title":"Disk almost full","message":"..."}
+  {"v":2,"type":"silent","title":"Nightly report","message":"..."}
   {"v":1,"type":"speak", "session":"<id>","text":"..."}
   {"v":1,"type":"hangup","session":"<id>"}
   {"v":1,"type":"voicemail","session":"<id>","text":"..."}
 
-A `voicemail` does not ring: it drops straight into the phone's voicemail menu.
-A call that is declined or rings out is kept there too, so a message is not lost
-when nobody can answer.
+`message` is the new name for `text`; both are written so an older phone still
+reads the message. A `voicemail`, `silent` or `alert` that does not ring is kept
+in the phone's history (voicemail has its own inbox; alerts and silent notes have
+a Notifications screen). A call that is declined or rings out is kept as
+voicemail, so a message is not lost when nobody can answer.
 
 `type` is case-insensitive. `session` is any string chosen by the caller; the app
 ignores speak/hangup for a session it does not have open. A plain text body (or
 JSON without "type") still rings, with the body spoken verbatim.
+
+Acknowledgement
+---------------
+When the phone acknowledges a notification it publishes an `ack` envelope on the
+same topic:
+
+  {"v":2,"type":"ack","id":"<event id>","session":"<id>",
+   "timestamp":1765000000000,"text":"acknowledged"}
+
+Because the answer travels on the topic that carried the notification, no
+callback endpoint or credential is needed. `--wait-ack SECONDS` polls the topic
+after publishing and prints `ACKED` when it arrives; it exits 6 on timeout.
 
 Encryption
 ----------
@@ -57,7 +86,8 @@ Needs the topic code from the app's main screen (--topic or NTFY_TOPIC).
 With none it exits 4 and says what to ask for, so a code is never guessed.
 
 Exit codes: 0 sent, 3 a call detail is missing or the avatar is unusable,
-4 no topic/no text/bad value/missing crypto library, 5 network failure.
+4 no topic/no text/bad value/missing crypto library, 5 network failure,
+6 no acknowledgement arrived within --wait-ack.
 """
 
 import argparse
@@ -67,6 +97,7 @@ import os
 import re
 import secrets
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -80,8 +111,10 @@ SEALED_TITLE = "Ntfy Phone"  # a sealed call must not leak the caller name
 ENC = "aes-256-gcm"
 KDF = "pbkdf2-sha256"
 KDF_ITERATIONS = 120_000
-SALT = b"ntfy-phone-v1"
+SALT = b"ntfy-phone-v1"  # legacy only: new messages carry a random salt
+SALT_BYTES = 16
 TAG_BYTES = 16
+NOTIFY_TYPES = {"alert", "urgent", "silent"}
 
 PRIORITIES = {
     "min": 1,
@@ -111,10 +144,13 @@ def seal(plain, key):
     except ImportError:
         raise MissingCrypto
 
+    # A fresh random salt per message: identical messages never produce the same
+    # ciphertext, and the salt travels in the wrapper so the phone can derive the key.
+    salt = os.urandom(SALT_BYTES)
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
-        salt=SALT,
+        salt=salt,
         iterations=KDF_ITERATIONS,
     )
     iv = os.urandom(12)
@@ -127,7 +163,7 @@ def seal(plain, key):
             "enc": ENC,
             "kdf": KDF,
             "iter": KDF_ITERATIONS,
-            "salt": b64(SALT),
+            "salt": b64(salt),
             "iv": b64(iv),
             "data": b64(ciphertext),
         },
@@ -160,11 +196,31 @@ def open_sealed(body, key):
     )
 
 
-def envelope(kind, text="", session=None, name=None, about=None, avatar=None, priority=None):
-    """The exact object the app parses out of the ntfy message body."""
-    obj = {"v": 1, "type": kind}
+def envelope(
+    kind,
+    text="",
+    session=None,
+    name=None,
+    about=None,
+    avatar=None,
+    priority=None,
+    source=None,
+    tags=None,
+    event_id=None,
+    timestamp=None,
+    voice=None,
+    title=None,
+):
+    """The exact object the app parses out of the ntfy message body.
+
+    The universal fields and the original v1 fields are both written: an older
+    copy of the app ignores what it does not know and still reads the message.
+    """
+    obj = {"v": 2, "type": kind}
     if session:
         obj["session"] = session
+    if title or name:
+        obj["title"] = (title or name)[:120]
     if name:
         obj["name"] = name
     if about:
@@ -173,9 +229,89 @@ def envelope(kind, text="", session=None, name=None, about=None, avatar=None, pr
         obj["avatar"] = avatar
     if priority is not None:
         obj["priority"] = priority
+    if source:
+        obj["source"] = source
+    if tags:
+        # ntfy uses a leading # for display; the app stores bare labels.
+        obj["tags"] = [str(tag).strip().lstrip("#") for tag in tags if str(tag).strip()][:8]
+    if event_id:
+        obj["id"] = event_id
+    if timestamp:
+        obj["timestamp"] = timestamp
+    if voice:
+        obj["voice"] = voice
     if text:
         obj["text"] = text
+        obj["message"] = text
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def timestamp_value(value):
+    """Epoch seconds, epoch milliseconds or an ISO-8601 string; the app accepts all."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    return text
+
+
+def wait_for_ack(server, topic, since_id, event_id, session, key, timeout):
+    """Poll the topic for the phone's ack envelope. Returns (envelope, seconds)."""
+    started = time.time()
+    deadline = started + timeout
+    cursor = since_id or "10m"
+    quoted_topic = urllib.parse.quote(topic, safe="")
+    while time.time() < deadline:
+        url = (
+            f"{server}/{quoted_topic}/json?poll=1&since="
+            + urllib.parse.quote(cursor, safe="")
+        )
+        request = urllib.request.Request(
+            url,
+            headers={"Accept": "application/x-ndjson", "User-Agent": "ntfy-phone/2.4"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                for raw in response:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        item = json.loads(line)
+                    except ValueError:
+                        continue
+                    if item.get("event") != "message":
+                        continue
+                    message_id = item.get("id") or ""
+                    if message_id:
+                        cursor = message_id
+                    body = item.get("message") or ""
+                    if key:
+                        try:
+                            body = open_sealed(body, key)
+                        except MissingCrypto:
+                            raise
+                        except Exception:
+                            continue
+                    try:
+                        env = json.loads(body)
+                    except ValueError:
+                        continue
+                    if env.get("type") != "ack":
+                        continue
+                    if (event_id and env.get("id") == event_id) or (
+                        session and env.get("session") == session
+                    ):
+                        return env, time.time() - started
+        except MissingCrypto:
+            raise
+        except Exception:
+            pass
+        time.sleep(2)
+    return None, time.time() - started
 
 
 def parse_priority(value):
@@ -273,12 +409,35 @@ def main():
     ap = argparse.ArgumentParser(
         description="Have the phone ring and read a message out loud."
     )
-    ap.add_argument("cmd", nargs="?", choices=["call", "say", "end", "send", "voicemail"])
+    ap.add_argument(
+        "cmd", nargs="?", choices=["call", "say", "end", "send", "voicemail", "notify"]
+    )
     ap.add_argument("text", nargs="?", default="", help='what to say, or "-" to read stdin')
     ap.add_argument("--topic", help="the topic code shown on the app's main screen")
     ap.add_argument("--key", help="shared call key; seals the message end to end")
     ap.add_argument("--server", help="ntfy server (default https://ntfy.sh)")
     ap.add_argument("--priority", help="ntfy priority: min, low, default, high, urgent or 1-5")
+    ap.add_argument(
+        "--type",
+        choices=sorted(NOTIFY_TYPES),
+        help="notification type for the notify command (default alert)",
+    )
+    ap.add_argument("--title", help="notification title (defaults to --name)")
+    ap.add_argument("--source", help="the app, server or agent sending it")
+    ap.add_argument("--tag", action="append", help="tag to attach; repeat for more")
+    ap.add_argument("--id", help="event id; echoed back in an acknowledgement")
+    ap.add_argument(
+        "--timestamp", help="event time: epoch seconds, epoch milliseconds or ISO-8601"
+    )
+    ap.add_argument("--voice", help="preferred voice: neural (bundled) or system")
+    ap.add_argument(
+        "--wait-ack",
+        nargs="?",
+        const=60,
+        type=int,
+        metavar="SECONDS",
+        help="wait for the phone's acknowledgement (default 60 seconds)",
+    )
     ap.add_argument("--session", help="call id to speak into or hang up")
     ap.add_argument("--name", help="caller name the agent shows (default: Agent)")
     ap.add_argument("--about", "--summary", dest="about", help="one short sentence about the call")
@@ -357,14 +516,33 @@ def main():
     if cmd == "send":
         cmd = "say" if session else "call"
 
+    source = (a.source or "").strip()[:60]
+    tags = [t.strip().lstrip("#")[:32] for t in (a.tag or []) if t.strip()][:8]
+    voice = (a.voice or "").strip().lower()[:40]
+    event_id = (a.id or "").strip()[:128]
+    event_time = timestamp_value(a.timestamp)
+    title = (a.title or "").strip()[:120]
+
     if cmd == "call":
         if not session:
             session = secrets.token_hex(8)
         kind = "call"
+        event_id = event_id or session
+    elif cmd == "notify":
+        kind = (a.type or "alert").strip().lower()
+        if kind not in NOTIFY_TYPES:
+            sys.stderr.write("BAD_TYPE: --type must be alert, urgent or silent.\n")
+            return 4
+        event_id = event_id or secrets.token_hex(8)
+        if not session:
+            session = event_id
+        if priority is None and kind == "urgent":
+            priority = 5
     elif cmd == "voicemail":
         if not session:
             session = secrets.token_hex(8)
         kind = "voicemail"
+        event_id = event_id or session
     elif cmd == "say":
         if not session:
             sys.stderr.write(
@@ -391,7 +569,7 @@ def main():
 
     if a.plain and kind == "call":
         message = text
-    elif kind in ("call", "voicemail"):
+    elif kind in ("call", "voicemail", "alert", "urgent", "silent"):
         message = envelope(
             kind,
             text,
@@ -400,6 +578,12 @@ def main():
             about=about or None,
             avatar=avatar or None,
             priority=priority,
+            source=source or None,
+            tags=tags or None,
+            event_id=event_id or None,
+            timestamp=event_time,
+            voice=voice or None,
+            title=title or None,
         )
     else:
         message = envelope(kind, text, session)
@@ -417,17 +601,17 @@ def main():
             )
             return 4
 
-    title = SEALED_TITLE if sealed else (name or AGENT)
+    publish_title = SEALED_TITLE if sealed else (name or title or source or AGENT)
 
     if a.dry_run:
-        printable = {"topic": topic, "title": title, "message": message}
+        printable = {"topic": topic, "title": publish_title, "message": message}
         if priority is not None:
             printable["priority"] = priority
         print(json.dumps(printable, ensure_ascii=False, indent=2))
         return 0
 
     server = (a.server or os.environ.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
-    mid = publish(server, topic, message, priority, title=title)
+    mid = publish(server, topic, message, priority, title=publish_title)
     if not mid:
         return 5
 
@@ -446,8 +630,31 @@ def main():
             f"chars={len(text)}{lock}",
             flush=True,
         )
+    elif kind in NOTIFY_TYPES:
+        print(
+            f"NOTIFICATION_SENT id={mid} event={event_id} type={kind} "
+            f"priority={priority if priority is not None else 'default'} chars={len(text)}{lock}",
+            flush=True,
+        )
     else:
         print(f"HUNG_UP id={mid} session={session}{lock}", flush=True)
+
+    if a.wait_ack:
+        ack, waited = wait_for_ack(
+            server, topic, mid, event_id, session, key, max(1, a.wait_ack)
+        )
+        if ack:
+            print(
+                f"ACKED event={ack.get('id') or event_id} "
+                f"session={ack.get('session') or session} after={waited:.0f}s",
+                flush=True,
+            )
+        else:
+            print(
+                f"ACK_TIMEOUT event={event_id or session} after={a.wait_ack}s",
+                flush=True,
+            )
+            return 6
     return 0
 
 

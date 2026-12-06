@@ -71,11 +71,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length)
+        text = raw.decode("utf-8", "replace")
         try:
-            payload = json.loads(raw.decode() or "{}")
+            payload = json.loads(text or "{}")
         except Exception:
-            return self._json(400, {"error": "bad json"})
-        topic = payload.get("topic") or ""
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        # Like ntfy: POST / publishes {topic, message}; POST /<topic> takes the raw
+        # body as the message. The app and the examples use both.
+        parts = [p for p in urlparse(self.path).path.split("/") if p]
+        topic = payload.get("topic") or (parts[0] if parts else "")
         if not topic:
             return self._json(400, {"error": "missing topic"})
         if payload.get("message") and payload.get("tags") == ["fcm"]:
@@ -83,9 +89,12 @@ class Handler(BaseHTTPRequestHandler):
         # Test shortcut: a topic ending in "reset" clears it.
         if topic.endswith("reset"):
             MESSAGES.pop(topic, None)
+        message = payload.get("message")
+        if message is None:
+            message = text
         msg = {
             "id": message_id(),
-            "message": payload.get("message", ""),
+            "message": message,
             "title": payload.get("title", ""),
             "tags": payload.get("tags", []),
             "priority": payload.get("priority", 3),
