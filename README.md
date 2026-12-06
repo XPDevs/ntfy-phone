@@ -8,7 +8,7 @@ It is deliberately one-way. The phone never opens a microphone, never records yo
 
 Built by [XPDevs](https://github.com/XPDevs). Package `dev.ntfyphone`. **Status: proof of concept**, debug-signed, not on any store.
 
-![Home screen](screenshots/shot-home2.png)
+![Home screen](screenshots/shot-home.png)
 
 ## What it does
 
