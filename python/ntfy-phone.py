@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""Ring the Ntfy Phone app and have it read a message out loud.
+
+One-way: the phone rings, you answer, the message is spoken. Nothing is waited
+for and nothing is sent back.
+
+  python3 ntfy-phone.py call --topic CODE "Build finished. Two tests still failing."
+
+  python3 ntfy-phone.py call --topic CODE --key "correct-horse-battery" \\
+      "Nightly build failed on main." \\
+      --name "Build bot" --about "Nightly build failed on main" \\
+      --avatar https://example.com/bot.png --priority high
+
+  echo "long update ..." | python3 ntfy-phone.py call --topic CODE -
+  python3 ntfy-phone.py say --topic CODE --session SESSION "One more thing."
+  python3 ntfy-phone.py end --topic CODE --session SESSION
+  python3 ntfy-phone.py voicemail --topic CODE "The deploy finished."
+
+Wire format
+-----------
+The ntfy message body is a JSON object. The app reads these envelopes:
+
+  {"v":1,"type":"call","session":"<id>","text":"...",
+   "name":"Build bot","about":"Nightly build failed",
+   "avatar":"https://example.com/bot.png","priority":4}
+
+  {"v":1,"type":"speak", "session":"<id>","text":"..."}
+  {"v":1,"type":"hangup","session":"<id>"}
+  {"v":1,"type":"voicemail","session":"<id>","text":"..."}
+
+A `voicemail` does not ring: it drops straight into the phone's voicemail menu.
+A call that is declined or rings out is kept there too, so a message is not lost
+when nobody can answer.
+
+`type` is case-insensitive. `session` is any string chosen by the caller; the app
+ignores speak/hangup for a session it does not have open. A plain text body (or
+JSON without "type") still rings, with the body spoken verbatim.
+
+Encryption
+----------
+With `--key` (or NTFY_KEY) the whole envelope is sealed with AES-256-GCM before
+it is published, so the ntfy relay only sees ciphertext:
+
+  {"v":1,"enc":"aes-256-gcm","kdf":"pbkdf2-sha256","iter":120000,
+   "salt":"<base64>","iv":"<base64>","data":"<base64 ciphertext+tag>"}
+
+The key is stretched with PBKDF2-HMAC-SHA256 (120000 iterations, salt
+`ntfy-phone-v1`) exactly as the phone does, so the same key on both ends is all
+that is needed. This needs the `cryptography` package:
+
+  pip install cryptography
+
+Without a key nothing is sealed and the relay can read the call, exactly as
+before. Never publish a real key in a repository or a screenshot.
+
+Needs the topic code from the app's main screen (--topic or NTFY_TOPIC).
+With none it exits 4 and says what to ask for, so a code is never guessed.
+
+Exit codes: 0 sent, 3 a call detail is missing or the avatar is unusable,
+4 no topic/no text/bad value/missing crypto library, 5 network failure.
+"""
+
+import argparse
+import base64
+import json
+import os
+import re
+import secrets
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+AGENT = "Agent"
+ABOUT_MAX = 90  # the app's "What is the call about?" line is 90 characters
+AVATAR_CAP = 3 * 1024 * 1024  # the app refuses avatars over 3 MB
+SEALED_TITLE = "Ntfy Phone"  # a sealed call must not leak the caller name
+
+# Must match Crypto.kt on the phone.
+ENC = "aes-256-gcm"
+KDF = "pbkdf2-sha256"
+KDF_ITERATIONS = 120_000
+SALT = b"ntfy-phone-v1"
+TAG_BYTES = 16
+
+PRIORITIES = {
+    "min": 1,
+    "low": 2,
+    "default": 3,
+    "normal": 3,
+    "high": 4,
+    "urgent": 5,
+    "max": 5,
+}
+
+
+class MissingCrypto(Exception):
+    """The cryptography package is not installed."""
+
+
+def b64(raw):
+    return base64.b64encode(raw).decode("ascii")
+
+
+def seal(plain, key):
+    """Seal one envelope the way the phone expects to read it."""
+    try:
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    except ImportError:
+        raise MissingCrypto
+
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=SALT,
+        iterations=KDF_ITERATIONS,
+    )
+    iv = os.urandom(12)
+    ciphertext = AESGCM(kdf.derive(key.encode("utf-8"))).encrypt(
+        iv, plain.encode("utf-8"), None
+    )
+    return json.dumps(
+        {
+            "v": 1,
+            "enc": ENC,
+            "kdf": KDF,
+            "iter": KDF_ITERATIONS,
+            "salt": b64(SALT),
+            "iv": b64(iv),
+            "data": b64(ciphertext),
+        },
+        separators=(",", ":"),
+    )
+
+
+def open_sealed(body, key):
+    """The plaintext of a sealed body, or None. Used by --decrypt and tests."""
+    try:
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    except ImportError:
+        raise MissingCrypto
+
+    wrapper = json.loads(body)
+    salt = base64.b64decode(wrapper.get("salt") or b64(SALT))
+    iterations = int(wrapper.get("iter") or KDF_ITERATIONS)
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=salt,
+        iterations=iterations,
+    )
+    iv = base64.b64decode(wrapper["iv"])
+    data = base64.b64decode(wrapper["data"])
+    return AESGCM(kdf.derive(key.encode("utf-8"))).decrypt(iv, data, None).decode(
+        "utf-8"
+    )
+
+
+def envelope(kind, text="", session=None, name=None, about=None, avatar=None, priority=None):
+    """The exact object the app parses out of the ntfy message body."""
+    obj = {"v": 1, "type": kind}
+    if session:
+        obj["session"] = session
+    if name:
+        obj["name"] = name
+    if about:
+        obj["about"] = about
+    if avatar:
+        obj["avatar"] = avatar
+    if priority is not None:
+        obj["priority"] = priority
+    if text:
+        obj["text"] = text
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def parse_priority(value):
+    if value is None:
+        return None
+    key = str(value).strip().lower()
+    if key in PRIORITIES:
+        return PRIORITIES[key]
+    if key.isdigit() and 1 <= int(key) <= 5:
+        return int(key)
+    sys.stderr.write(
+        f"BAD_PRIORITY: {value!r}. Use min, low, default, high, urgent or 1-5.\n"
+    )
+    return False
+
+
+def looks_local(path):
+    low = path.lower()
+    return (
+        low.startswith(("file:", "/", "./", "../", "~", "\\"))
+        or bool(re.match(r"^[a-z]:[\\/]", low))
+    )
+
+
+def check_avatar(url):
+    """Return an error string, or None when the phone can fetch this image."""
+    if looks_local(url):
+        return (
+            "AVATAR_LOCAL: that is a file on this computer. The phone downloads the photo "
+            "itself, so pass a public https image URL (a PNG), not a local path."
+        )
+    if not url.lower().startswith(("http://", "https://")):
+        return "AVATAR_SCHEME: --avatar must be a public http(s) URL to a PNG image."
+
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "ntfy-phone/1.0", "Range": "bytes=0-2047"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            data = r.read(2048)
+            total = None
+            crange = r.headers.get("Content-Range") or ""
+            if "/" in crange:
+                tail = crange.rsplit("/", 1)[1].strip()
+                if tail.isdigit():
+                    total = int(tail)
+            if total is None and not crange and r.headers.get("Content-Length"):
+                if r.headers["Content-Length"].strip().isdigit():
+                    total = int(r.headers["Content-Length"])
+    except urllib.error.HTTPError as e:
+        return f"AVATAR_HTTP_{e.code}: the phone could not download that image URL."
+    except urllib.error.URLError as e:
+        return f"AVATAR_UNREACHABLE: {e.reason}. The phone cannot load it either."
+
+    if not ctype.startswith("image/"):
+        return f"AVATAR_NOT_IMAGE: that URL served {ctype or 'no content type'}, not an image."
+    if total is not None and total > AVATAR_CAP:
+        return f"AVATAR_TOO_BIG: {total} bytes, the app caps avatars at 3 MB."
+    if not data.startswith(b"\x89PNG"):
+        sys.stderr.write(
+            "WARNING: avatar is an image but not a PNG; PNG is what the app is happiest "
+            "with. It will still show.\n"
+        )
+    return None
+
+
+def publish(server, topic, message, priority, title=AGENT):
+    """POST one ntfy message. JSON publish to the server root keeps the body intact."""
+    body = {"topic": topic, "message": message, "title": title}
+    if priority is not None:
+        body["priority"] = priority
+    req = urllib.request.Request(
+        f"{server}/",
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+    )
+    req.add_header("Content-Type", "application/json; charset=utf-8")
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return json.loads(r.read().decode("utf-8") or "{}").get("id")
+    except urllib.error.HTTPError as e:
+        sys.stderr.write(
+            f"PUBLISH_FAILED {e.code} {e.read().decode('utf-8', 'replace')[:200]}\n"
+        )
+        return None
+    except urllib.error.URLError as e:
+        sys.stderr.write(f"PUBLISH_FAILED {e.reason}\n")
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="Have the phone ring and read a message out loud."
+    )
+    ap.add_argument("cmd", nargs="?", choices=["call", "say", "end", "send", "voicemail"])
+    ap.add_argument("text", nargs="?", default="", help='what to say, or "-" to read stdin')
+    ap.add_argument("--topic", help="the topic code shown on the app's main screen")
+    ap.add_argument("--key", help="shared call key; seals the message end to end")
+    ap.add_argument("--server", help="ntfy server (default https://ntfy.sh)")
+    ap.add_argument("--priority", help="ntfy priority: min, low, default, high, urgent or 1-5")
+    ap.add_argument("--session", help="call id to speak into or hang up")
+    ap.add_argument("--name", help="caller name the agent shows (default: Agent)")
+    ap.add_argument("--about", "--summary", dest="about", help="one short sentence about the call")
+    ap.add_argument("--avatar", "--image", dest="avatar", help="http(s) URL of the caller photo")
+    ap.add_argument("--plain", action="store_true", help="send plain text instead of an envelope")
+    ap.add_argument(
+        "--no-check-avatar",
+        action="store_true",
+        help="skip downloading the avatar first (use when the host blocks checks)",
+    )
+    ap.add_argument("--dry-run", action="store_true", help="print the body, send nothing")
+    ap.add_argument(
+        "--decrypt", action="store_true", help="print the plaintext of a sealed body read from stdin"
+    )
+    # Options may come before or after the command, which reads better in a doc.
+    a = ap.parse_intermixed_args() if hasattr(ap, "parse_intermixed_args") else ap.parse_args()
+
+    if a.decrypt:
+        key = (a.key or os.environ.get("NTFY_KEY") or "").strip()
+        if not key:
+            sys.stderr.write("NO_KEY: --decrypt needs the call key.\n")
+            return 4
+        try:
+            print(open_sealed(sys.stdin.read(), key))
+        except MissingCrypto:
+            sys.stderr.write("MISSING_CRYPTO: pip install cryptography\n")
+            return 4
+        except Exception:
+            sys.stderr.write("DECRYPT_FAILED: wrong key or damaged message.\n")
+            return 4
+        return 0
+
+    if not a.cmd:
+        sys.stderr.write(
+            "NO_COMMAND: use call, say, end, voicemail, or --decrypt.\n"
+        )
+        return 4
+
+    topic = (a.topic or os.environ.get("NTFY_TOPIC") or "").strip()
+    if not topic:
+        sys.stderr.write(
+            "NO_TOPIC: no topic code given.\n"
+            "Ask the user for the code shown on the Ntfy Phone main screen,\n"
+            "then run again with --topic CODE. Do not guess one.\n"
+        )
+        return 4
+
+    if len(topic) != 20:
+        sys.stderr.write(
+            f"WARNING: topic is {len(topic)} characters, the app's is 20. "
+            "Check it is the phone's topic and not a notification topic.\n"
+        )
+
+    priority = parse_priority(a.priority)
+    if priority is False:
+        return 4
+
+    key = (a.key or os.environ.get("NTFY_KEY") or "").strip()
+
+    name = (a.name or "").strip()[:60]
+    about = (a.about or "").strip()[:140]
+    avatar = (a.avatar or "").strip()
+    if avatar and not (avatar.startswith("http://") or avatar.startswith("https://")):
+        sys.stderr.write(
+            f"BAD_AVATAR: {avatar!r} is not an http(s) URL. The phone only loads http(s) images.\n"
+        )
+        return 3
+    if avatar and not a.no_check_avatar:
+        problem = check_avatar(avatar)
+        if problem:
+            sys.stderr.write(problem + "\n")
+            return 3
+
+    session = (a.session or "").strip()
+    cmd = a.cmd
+    if cmd == "send":
+        cmd = "say" if session else "call"
+
+    if cmd == "call":
+        if not session:
+            session = secrets.token_hex(8)
+        kind = "call"
+    elif cmd == "voicemail":
+        if not session:
+            session = secrets.token_hex(8)
+        kind = "voicemail"
+    elif cmd == "say":
+        if not session:
+            sys.stderr.write(
+                "NO_SESSION: say needs --session, the id printed by an earlier call.\n"
+            )
+            return 4
+        kind = "speak"
+    else:
+        if not session:
+            sys.stderr.write(
+                "NO_SESSION: end needs --session, the id printed by an earlier call.\n"
+            )
+            return 4
+        kind = "hangup"
+
+    text = a.text
+    if kind != "hangup":
+        if text == "-" or not text:
+            text = sys.stdin.read()
+        text = text.strip()
+        if not text:
+            sys.stderr.write("NO_TEXT: nothing to say.\n")
+            return 4
+
+    if a.plain and kind == "call":
+        message = text
+    elif kind in ("call", "voicemail"):
+        message = envelope(
+            kind,
+            text,
+            session,
+            name=name or None,
+            about=about or None,
+            avatar=avatar or None,
+            priority=priority,
+        )
+    else:
+        message = envelope(kind, text, session)
+
+    sealed = False
+    if key:
+        try:
+            message = seal(message, key)
+            sealed = True
+        except MissingCrypto:
+            sys.stderr.write(
+                "MISSING_CRYPTO: --key needs the cryptography package.\n"
+                "Install it with: pip install cryptography\n"
+                "Or drop --key to send unencrypted.\n"
+            )
+            return 4
+
+    title = SEALED_TITLE if sealed else (name or AGENT)
+
+    if a.dry_run:
+        printable = {"topic": topic, "title": title, "message": message}
+        if priority is not None:
+            printable["priority"] = priority
+        print(json.dumps(printable, ensure_ascii=False, indent=2))
+        return 0
+
+    server = (a.server or os.environ.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
+    mid = publish(server, topic, message, priority, title=title)
+    if not mid:
+        return 5
+
+    lock = " sealed=aes-256-gcm" if sealed else ""
+    if kind == "call":
+        print(
+            f"CALL_SENT id={mid} session={session} name={name or AGENT} "
+            f"priority={priority if priority is not None else 'default'} chars={len(text)}{lock}",
+            flush=True,
+        )
+    elif kind == "speak":
+        print(f"SPOKEN id={mid} session={session} chars={len(text)}{lock}", flush=True)
+    elif kind == "voicemail":
+        print(
+            f"VOICEMAIL_SENT id={mid} session={session} name={name or AGENT} "
+            f"chars={len(text)}{lock}",
+            flush=True,
+        )
+    else:
+        print(f"HUNG_UP id={mid} session={session}{lock}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
