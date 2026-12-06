@@ -389,8 +389,9 @@ class SettingsActivity : AppCompatActivity() {
                     "silent: only urgent calls ring, and other calls that meet your ring level are " +
                     "kept as voicemail. Snooze rings a message again in ten minutes, and a second " +
                     "call waits its turn instead of being dropped.\n\n" +
-                    "Notifications are for incoming calls, missed calls and problems only. With " +
-                    "background listening off, Android shows no service notification either."
+                    "Notifications cover calls, alerts, urgent and silent messages, missed calls " +
+                    "and problems. With background listening off, Android shows no service " +
+                    "notification either."
             )
             .setPositiveButton("Close", null)
             .show()

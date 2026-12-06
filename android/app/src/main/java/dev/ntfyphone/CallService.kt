@@ -296,15 +296,39 @@ class CallService : Service() {
                 putExtra(EXTRA_REPEAT_COUNT, entry.count)
             }
             try {
-                if (Prefs.backgroundListening(c)) {
+                if (instance != null || Prefs.backgroundListening(c)) {
                     ContextCompat.startForegroundService(c, i)
                 } else {
-                    c.startService(i)
+                    repeatAsNotification(c, entry)
                 }
-            } catch (_: Exception) {
-                // The process is gone and cannot start a service now. Drop the repeat
-                // rather than risk an unbounded retry loop.
-                Log.i(TAG, "repeat for ${entry.eventId} could not start the service")
+            } catch (e: Exception) {
+                // Android can refuse a background service start. The repeat must not
+                // disappear because of it: post the same message with Acknowledge and
+                // Dismiss actions instead of the call screen.
+                Log.i(TAG, "repeat for ${entry.eventId} fell back to a notification: ${e.message}")
+                repeatAsNotification(c, entry)
+            }
+        }
+
+        /** Last-resort repeat delivery when Android will not start the call service. */
+        private fun repeatAsNotification(c: Context, entry: RepeatEntry) {
+            val id = entry.eventId.ifBlank { "repeat-" + entry.session }
+            val record = NotificationRecord(
+                id = id,
+                type = Protocol.TYPE_URGENT,
+                title = entry.title.ifBlank { "Call repeat" },
+                message = entry.message.ifBlank { "(no message)" },
+                source = entry.source,
+                tags = emptyList(),
+                receivedAt = System.currentTimeMillis(),
+                repeats = entry.count
+            )
+            NotificationLog.save(c, record)
+            NotificationLog.markRepeat(c, id, entry.count)
+            Notifs.showNotification(c, record)
+            val limit = minOf(entry.max, Prefs.repeatCount(c))
+            if (entry.count < limit) {
+                Repeats.schedule(c, entry.copy(count = entry.count + 1, max = limit))
             }
         }
 

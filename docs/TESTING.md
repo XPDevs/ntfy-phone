@@ -69,7 +69,7 @@ described in the README.
 | --- | --- | --- |
 | Debug APKs (arm64-v8a, x86_64) | `./scripts/build-apk.sh debug` | success; copied to `dist/` |
 | Release APKs (arm64-v8a, x86_64) | `gradle assembleRelease` with env signing | success; 59.4 MB / 63.6 MB |
-| Release AAB | `gradle bundleRelease` with env signing | success; 76,821,436 bytes in `dist/app-release.aab` |
+| Release AAB | `gradle bundleRelease` with env signing | success; 76,822,118 bytes in `dist/app-release.aab` |
 | Release signature | `apksigner verify --print-certs` on the arm64 release APK | `CN=Build Test, O=XPDevs Test, C=GB` — the supplied key, **not** the Android debug key |
 | AAB signature | `keytool -printcert -jarfile` | signed by the same supplied key |
 | Lint vital | runs inside `bundleRelease` | passed (this is the release-blocking lint subset, not a full lint run) |

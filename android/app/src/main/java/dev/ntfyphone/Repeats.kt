@@ -84,12 +84,6 @@ object Repeats {
         found
     }
 
-    fun pending(c: Context, eventId: String): RepeatEntry? = synchronized(lock) {
-        load(c).firstOrNull { it.eventId == eventId }
-    }
-
-    fun all(c: Context): List<RepeatEntry> = synchronized(lock) { load(c) }
-
     /**
      * Applies a changed user limit immediately. Turning repeats off removes every
      * pending alarm; lowering the count drops entries that can no longer fire inside

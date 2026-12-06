@@ -575,7 +575,9 @@ export ANDROID_HOME=/path/to/android-sdk
 - Acknowledgement is best-effort. It depends on the phone being online long enough to
   publish and on the sender polling the topic; there is no delivery receipt from ntfy.
 - Repeats are scheduled with `AlarmManager` and can be delayed by Doze or battery
-  restrictions.
+  restrictions. If Android refuses to start the call service in the background, a due
+  repeat is delivered as an urgent notification with Acknowledge and Dismiss instead
+  of the call screen.
 - One call at a time, with a small call-waiting queue. A call kept alive without its
   screen runs for at most ten minutes.
 - The app polls every 1.5 s while listening; there is no push (FCM) path by design.
