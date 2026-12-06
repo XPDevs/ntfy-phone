@@ -14,9 +14,10 @@ class RepeatReceiver : BroadcastReceiver() {
         if (id.isBlank()) return
         val entry = Repeats.takeDue(context, id) ?: return
 
-        // The preference may have been turned off after this alarm was set. The
-        // setting screen cancels alarms too, but this check closes the race.
-        if (Prefs.repeatCount(context) <= 0) return
+        // The preference may have been turned off or lowered after this alarm was
+        // set. The setting screen cancels alarms too, but this closes the race.
+        val allowed = Prefs.repeatCount(context)
+        if (allowed <= 0 || entry.count > allowed) return
 
         if (entry.type == Protocol.TYPE_CALL) {
             // Ringing is routed through the service, which holds the repeat when a

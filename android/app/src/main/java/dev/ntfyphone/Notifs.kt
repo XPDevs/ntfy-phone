@@ -255,10 +255,13 @@ object Notifs {
     }
 
     /** "Ring me again in ten minutes" for a message that is already saved. */
+    internal fun snoozeRequestCode(session: String): Int =
+        NotificationIds.snoozeAction(session)
+
     private fun snoozeAction(c: Context, session: String): PendingIntent? {
         if (session.isBlank()) return null
         return PendingIntent.getBroadcast(
-            c, 50 + (session.hashCode() and 0x3FF),
+            c, snoozeRequestCode(session),
             Intent(c, SnoozeReceiver::class.java)
                 .setAction(Snooze.ACTION_SNOOZE_MAIL)
                 .putExtra(Snooze.EXTRA_ID, session),

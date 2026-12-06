@@ -36,4 +36,22 @@ class NotificationIdsTest {
         assertTrue(NotificationIds.standard("") >= NotificationIds.STANDARD_BASE)
         assertTrue(NotificationIds.standard("x".repeat(4096)) < Int.MAX_VALUE)
     }
+
+    @Test
+    fun `snooze actions use the collision-resistant allocator`() {
+        assertEquals(Notifs.snoozeRequestCode("session"), NotificationIds.snoozeAction("session"))
+        assertNotEquals(Notifs.snoozeRequestCode("Aa"), Notifs.snoozeRequestCode("BB"))
+    }
+
+    @Test
+    fun `snooze alarms use the collision-resistant allocator`() {
+        assertEquals(Snooze.alarmRequestCode("id"), NotificationIds.snoozeAlarm("id"))
+        assertNotEquals(Snooze.alarmRequestCode("Aa"), Snooze.alarmRequestCode("BB"))
+    }
+
+    @Test
+    fun `repeat alarms use the collision-resistant allocator`() {
+        assertEquals(Repeats.alarmRequestCode("id"), NotificationIds.repeatAlarm("id"))
+        assertNotEquals(Repeats.alarmRequestCode("Aa"), Repeats.alarmRequestCode("BB"))
+    }
 }

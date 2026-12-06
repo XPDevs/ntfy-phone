@@ -143,6 +143,8 @@ object Repeats {
         runCatching { am.cancel(alarmIntent(c, id)) }
     }
 
+    internal fun alarmRequestCode(id: String): Int = NotificationIds.repeatAlarm(id)
+
     private fun alarmIntent(c: Context, id: String): PendingIntent {
         val intent = Intent(c, RepeatReceiver::class.java).apply {
             action = ACTION
@@ -150,7 +152,7 @@ object Repeats {
         }
         return PendingIntent.getBroadcast(
             c,
-            ("repeat:" + id).hashCode(),
+            alarmRequestCode(id),
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )

@@ -543,10 +543,14 @@ deletes them and generates a new line.
 ## Tests
 
 ```bash
+# one-time shell setup
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
+
 ./scripts/test.sh
 ```
 
-- 55 JVM unit tests cover topic generation, notification ID stability/ranges, envelope parsing (missing, invalid, legacy
+- 58 JVM unit tests cover topic generation, notification ID stability/ranges, envelope parsing (missing, invalid, legacy
   and oversized fields), priorities, types, encryption round-trips, wrong keys,
   acknowledgement JSON, repeat limits, URL/IP validation, image sniffing and payload
   limits.

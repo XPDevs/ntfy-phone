@@ -135,6 +135,8 @@ object Snooze {
         runCatching { am.cancel(alarmIntent(c, id)) }
     }
 
+    internal fun alarmRequestCode(id: String): Int = NotificationIds.snoozeAlarm(id)
+
     private fun alarmIntent(c: Context, id: String): PendingIntent {
         val intent = Intent(c, SnoozeReceiver::class.java).apply {
             action = ACTION_DUE
@@ -142,7 +144,7 @@ object Snooze {
         }
         return PendingIntent.getBroadcast(
             c,
-            id.hashCode(),
+            alarmRequestCode(id),
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )

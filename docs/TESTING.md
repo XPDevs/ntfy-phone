@@ -21,7 +21,7 @@ Command:
 
 ### Kotlin/JVM unit tests
 
-`gradle testDebugUnitTest` — **55 tests, 55 passed**. They cover:
+`gradle testDebugUnitTest` — **58 tests, 58 passed**. They cover:
 
 | Area | Test class |
 | --- | --- |
@@ -31,7 +31,7 @@ Command:
 | AES-256-GCM round-trip, wrong key, tampered ciphertext, legacy fixed-salt messages, random salt | `CryptoTest` |
 | URL scheme, hostnames, IPv4/IPv6 private ranges, IPv4-mapped addresses, image sniffing | `SafeUrlTest` |
 | Ring policy per type, priority, quiet hours; labels, per-message voice choice, repeat ceiling | `PolicyTest` |
-| Notification ID stability, Java-hash collision resistance, disjoint families | `NotificationIdsTest` |
+| Notification ID stability, Java-hash collision resistance, disjoint families, snooze/repeat request codes | `NotificationIdsTest` |
 
 ### Python sender tests
 
@@ -69,7 +69,7 @@ described in the README.
 | --- | --- | --- |
 | Debug APKs (arm64-v8a, x86_64) | `./scripts/build-apk.sh debug` | success; copied to `dist/` |
 | Release APKs (arm64-v8a, x86_64) | `gradle assembleRelease` with env signing | success; 59.4 MB / 63.6 MB |
-| Release AAB | `gradle bundleRelease` with env signing | success; 76,821,657 bytes in `dist/app-release.aab` |
+| Release AAB | `gradle bundleRelease` with env signing | success; 76,821,436 bytes in `dist/app-release.aab` |
 | Release signature | `apksigner verify --print-certs` on the arm64 release APK | `CN=Build Test, O=XPDevs Test, C=GB` — the supplied key, **not** the Android debug key |
 | AAB signature | `keytool -printcert -jarfile` | signed by the same supplied key |
 | Lint vital | runs inside `bundleRelease` | passed (this is the release-blocking lint subset, not a full lint run) |

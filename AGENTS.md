@@ -49,7 +49,7 @@ THIRD_PARTY_NOTICES.md       bundled components and licences
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
 ./scripts/fetch-assets.sh     # only needed once per clone
-./scripts/test.sh             # 55 JVM tests + 13 Python tests
+./scripts/test.sh             # 58 JVM tests + 13 Python tests
 ./scripts/build-apk.sh debug  # debug APKs into dist/
 ```
 
