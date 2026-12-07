@@ -40,6 +40,7 @@ object SafeUrl {
         ".home.arpa",
         ".in-addr.arpa",
         ".ip6.arpa"
+        "192.168.x.xxx"
     )
 
     /** The parsed, resolved URL, or null when it must not be fetched. */
