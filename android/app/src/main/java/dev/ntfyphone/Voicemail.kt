@@ -138,7 +138,7 @@ object Voicemail {
                     put("caller", v.caller)
                     put("about", v.about)
                     put("avatar", v.avatar)
-                    put("text", v.text)
+                    put("content", v.message)
                     put("receivedAt", v.receivedAt)
                     put("heard", v.heard)
                 }
