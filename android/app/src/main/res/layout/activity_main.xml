@@ -4,7 +4,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
+    android:background="@drawable/bg_app"
     android:fillViewport="true"
     android:overScrollMode="never">
 
@@ -14,10 +14,11 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingStart="20dp"
+        android:paddingTop="16dp"
         android:paddingEnd="20dp"
-        android:paddingTop="18dp"
         android:paddingBottom="32dp">
 
+        <!-- Brand row: the app mark, the name, and Settings. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -28,23 +29,15 @@
                 android:layout_width="44dp"
                 android:layout_height="44dp">
 
-                <com.google.android.material.card.MaterialCardView
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    app:cardBackgroundColor="?attr/colorPrimaryContainer"
-                    app:cardCornerRadius="22dp"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:text="N"
-                        android:textColor="?attr/colorOnPrimaryContainer"
-                        android:textSize="19sp"
-                        android:textStyle="bold" />
-                </com.google.android.material.card.MaterialCardView>
+                    android:background="@drawable/bg_brand"
+                    android:gravity="center"
+                    android:text="N"
+                    android:textColor="@color/on_accent"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
 
                 <com.google.android.material.imageview.ShapeableImageView
                     android:id="@+id/headerAvatarImage"
@@ -89,25 +82,20 @@
                 app:iconTint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
-        <!-- Status: one dot, the state, and the line that explains it. -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Hero: the line status, the number, then the two things you do with the line. -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="24dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
+            android:background="@drawable/bg_hero"
+            android:orientation="vertical"
+            android:padding="20dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingTop="16dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="16dp">
+                android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/dot"
@@ -115,98 +103,74 @@
                     android:layout_height="wrap_content"
                     android:text="●"
                     android:textColor="?attr/colorOutline"
-                    android:textSize="14sp" />
+                    android:textSize="13sp" />
 
-                <LinearLayout
+                <TextView
+                    android:id="@+id/statusTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="9dp"
                     android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:text="Not listening"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="23sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/statusTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Not listening"
-                        android:textColor="?attr/colorOnSurface"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/statusSub"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:lineSpacingExtra="2dp"
-                        android:text="Start the line to receive notifications."
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="13sp" />
-                </LinearLayout>
+                <TextView
+                    style="@style/Text.Eyebrow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Your line" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <!-- Your line number: quieter than the primary action, one tap to copy. -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/lineCard"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:clickable="true"
-            android:focusable="true"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:rippleColor="?attr/colorPrimary"
-            app:strokeWidth="0dp">
+            <TextView
+                android:id="@+id/statusSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:lineSpacingExtra="2dp"
+                android:text="Start the line to receive notifications."
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:letterSpacing="0.12"
+                android:text="Line number"
+                android:textAllCaps="true"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="10sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="10dp">
+                android:orientation="horizontal">
 
-                <LinearLayout
+                <TextView
+                    android:id="@+id/topicText"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:letterSpacing="0.08"
-                        android:text="Your line number"
-                        android:textAllCaps="true"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp" />
-
-                    <TextView
-                        android:id="@+id/topicText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:fontFamily="monospace"
-                        android:letterSpacing="0.06"
-                        android:maxLines="1"
-                        android:text="—"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="14sp" />
-                </LinearLayout>
+                    android:ellipsize="end"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.05"
+                    android:maxLines="1"
+                    android:text="—"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCopyTopic"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
+                    android:layout_height="44dp"
                     android:minWidth="0dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="12dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
                     android:text="Copy"
                     android:textAllCaps="false"
                     android:textColor="?attr/colorPrimary"
@@ -214,80 +178,218 @@
                     app:icon="@drawable/ic_copy"
                     app:iconGravity="textStart"
                     app:iconPadding="4dp"
-                    app:iconSize="16dp"
+                    app:iconSize="15dp"
                     app:iconTint="?attr/colorPrimary" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <!-- The one primary action on this screen. -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnToggle"
-            style="@style/Widget.NtfyPhone.Button"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="18dp"
-            android:text="Start listening"
-            android:textAllCaps="false"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            app:cornerRadius="16dp"
-            app:icon="@drawable/ic_call"
-            app:iconGravity="textStart"
-            app:iconPadding="8dp"
-            app:iconSize="19dp" />
+            <!-- The primary action: call the agent. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCall"
+                style="@style/Widget.NtfyPhone.Button.Pill"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:layout_marginTop="14dp"
+                android:text="Call my AI"
+                android:textColor="?attr/colorOnPrimary"
+                app:backgroundTint="?attr/colorPrimary"
+                app:icon="@drawable/ic_call"
+                app:iconGravity="textStart"
+                app:iconPadding="10dp"
+                app:iconSize="22dp"
+                app:iconTint="?attr/colorOnPrimary"
+                app:rippleColor="@color/accent_soft" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToggle"
+                style="@style/Widget.NtfyPhone.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="10dp"
+                android:text="Start listening"
+                android:textColor="?attr/colorOnSurface"
+                app:icon="@drawable/ic_call"
+                app:iconGravity="textStart"
+                app:iconPadding="8dp"
+                app:iconSize="18dp"
+                app:iconTint="?attr/colorOnSurface"
+                app:strokeColor="@color/outline" />
+        </LinearLayout>
+
+        <!-- Three quiet tiles: calls, voicemail, alerts. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnHistory"
-                style="@style/Widget.NtfyPhone.Button.Outlined"
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/tileHistory"
                 android:layout_width="0dp"
-                android:layout_height="50dp"
+                android:layout_height="wrap_content"
                 android:layout_marginEnd="5dp"
                 android:layout_weight="1"
-                android:text="History"
-                app:icon="@drawable/ic_history"
-                app:iconGravity="textStart"
-                app:iconPadding="6dp"
-                app:iconSize="18dp" />
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="@color/card"
+                app:cardCornerRadius="22dp"
+                app:cardElevation="0dp"
+                app:rippleColor="@color/accent_soft"
+                app:strokeColor="@color/card_stroke"
+                app:strokeWidth="1dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnVoicemail"
-                style="@style/Widget.NtfyPhone.Button.Outlined"
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="15dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="14dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="Call history"
+                        android:src="@drawable/ic_history"
+                        app:tint="@color/accent" />
+
+                    <TextView
+                        android:id="@+id/countHistory"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFeatureSettings="tnum"
+                        android:text="0"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/labelHistory"
+                        style="@style/Text.Caption"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:text="Calls" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/tileVoicemail"
                 android:layout_width="0dp"
-                android:layout_height="50dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="@color/card"
+                app:cardCornerRadius="22dp"
+                app:cardElevation="0dp"
+                app:rippleColor="@color/accent_soft"
+                app:strokeColor="@color/card_stroke"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="15dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="14dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="Voicemail"
+                        android:src="@drawable/ic_voicemail"
+                        app:tint="@color/accent" />
+
+                    <TextView
+                        android:id="@+id/countVoicemail"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFeatureSettings="tnum"
+                        android:text="0"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/labelVoicemail"
+                        style="@style/Text.Caption"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:maxLines="1"
+                        android:text="Voicemail" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/tileNotifications"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="5dp"
                 android:layout_weight="1"
-                android:text="Voicemail"
-                app:icon="@drawable/ic_voicemail"
-                app:iconGravity="textStart"
-                app:iconPadding="6dp"
-                app:iconSize="18dp" />
-        </LinearLayout>
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="@color/card"
+                app:cardCornerRadius="22dp"
+                app:cardElevation="0dp"
+                app:rippleColor="@color/accent_soft"
+                app:strokeColor="@color/card_stroke"
+                app:strokeWidth="1dp">
 
-        <!-- Alerts and silent messages have their own history, separate from calls. -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnNotifications"
-            style="@style/Widget.NtfyPhone.Button.Outlined"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:layout_marginTop="10dp"
-            android:text="Notifications"
-            app:icon="@drawable/ic_bell"
-            app:iconGravity="textStart"
-            app:iconPadding="6dp"
-            app:iconSize="18dp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="15dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="14dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="Notifications"
+                        android:src="@drawable/ic_bell"
+                        app:tint="@color/accent" />
+
+                    <TextView
+                        android:id="@+id/countNotifications"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFeatureSettings="tnum"
+                        android:text="0"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/labelNotifications"
+                        style="@style/Text.Caption"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:maxLines="1"
+                        android:text="Alerts" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTest"
             style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="46dp"
-            android:layout_marginTop="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
             android:text="Preview a call"
             android:textAllCaps="false"
             android:textColor="?attr/colorOnSurfaceVariant"
@@ -302,8 +404,9 @@
             style="@style/Text.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
             android:lineSpacingExtra="3dp"
-            android:text="Anything that can send an HTTP request can reach this phone. Calls are spoken and alerts are shown on this device; no microphone is opened and no audio leaves the phone." />
+            android:text="Calls are spoken and alerts are shown on this device. In a two-way call the microphone opens only while you speak and closes when your AI answers. Nothing is recorded or uploaded." />
     </LinearLayout>
 </ScrollView>

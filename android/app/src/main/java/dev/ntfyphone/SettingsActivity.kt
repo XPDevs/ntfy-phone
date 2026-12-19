@@ -382,9 +382,13 @@ class SettingsActivity : AppCompatActivity() {
             .setTitle("How Ntfy Phone works")
             .setMessage(
                 "Your AI sends a call to this phone's line number. It rings like a real call and " +
-                    "the message is read out loud by a voice running on this phone. Calls are " +
-                    "one-way: your AI speaks and you listen. No microphone is opened and no audio " +
-                    "leaves the phone.\n\n" +
+                    "the message is read out loud by a voice running on this phone. You can also " +
+                    "call your AI: dial it from the home screen and it answers like a phone call. " +
+                    "An answered call is two-way. Speak, and when you stop the phone sends what " +
+                    "you said to your AI; the microphone closes while the reply is read out, " +
+                    "then listening starts again. Mute closes the microphone, and Speaker " +
+                    "chooses phone, loudspeaker or Bluetooth. A call that nobody answers, on " +
+                    "either side, is sent to your AI as missed. The app records no audio.\n\n" +
                     "Calls below the ring level you chose are dropped. Quiet hours keeps the night " +
                     "silent: only urgent calls ring, and other calls that meet your ring level are " +
                     "kept as voicemail. Snooze rings a message again in ten minutes, and a second " +

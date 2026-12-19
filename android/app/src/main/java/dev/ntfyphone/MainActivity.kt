@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -34,10 +35,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusSub: TextView
     private lateinit var topicText: TextView
     private lateinit var headerAvatarImage: ShapeableImageView
+    private lateinit var btnCall: MaterialButton
     private lateinit var btnToggle: MaterialButton
-    private lateinit var btnHistory: MaterialButton
-    private lateinit var btnVoicemail: MaterialButton
-    private lateinit var btnNotifications: MaterialButton
+    private lateinit var countHistory: TextView
+    private lateinit var countVoicemail: TextView
+    private lateinit var countNotifications: TextView
+    private lateinit var labelVoicemail: TextView
+    private lateinit var labelNotifications: TextView
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -66,29 +70,32 @@ class MainActivity : AppCompatActivity() {
         statusSub = findViewById(R.id.statusSub)
         topicText = findViewById(R.id.topicText)
         headerAvatarImage = findViewById(R.id.headerAvatarImage)
+        btnCall = findViewById(R.id.btnCall)
         btnToggle = findViewById(R.id.btnToggle)
-        btnHistory = findViewById(R.id.btnHistory)
-        btnVoicemail = findViewById(R.id.btnVoicemail)
-        btnNotifications = findViewById(R.id.btnNotifications)
+        countHistory = findViewById(R.id.countHistory)
+        countVoicemail = findViewById(R.id.countVoicemail)
+        countNotifications = findViewById(R.id.countNotifications)
+        labelVoicemail = findViewById(R.id.labelVoicemail)
+        labelNotifications = findViewById(R.id.labelNotifications)
 
         Insets.apply(findViewById(R.id.root), includeIme = true)
 
+        btnCall.setOnClickListener { callAgent() }
         btnToggle.setOnClickListener { toggle() }
         findViewById<MaterialButton>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        findViewById<MaterialButton>(R.id.btnHistory).setOnClickListener {
+        findViewById<View>(R.id.tileHistory).setOnClickListener {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
-        btnVoicemail.setOnClickListener {
+        findViewById<View>(R.id.tileVoicemail).setOnClickListener {
             startActivity(Intent(this, VoicemailActivity::class.java))
         }
-        btnNotifications.setOnClickListener {
+        findViewById<View>(R.id.tileNotifications).setOnClickListener {
             startActivity(Intent(this, NotificationsActivity::class.java))
         }
         findViewById<MaterialButton>(R.id.btnTest).setOnClickListener { testCall() }
         findViewById<View>(R.id.btnCopyTopic).setOnClickListener { copyTopic() }
-        findViewById<View>(R.id.lineCard).setOnClickListener { copyTopic() }
 
         askForNotificationPermission()
         autoStart()
@@ -154,6 +161,32 @@ class MainActivity : AppCompatActivity() {
             main.postDelayed({ refresh() }, 700)
             main.postDelayed({ refresh() }, 1600)
         }
+    }
+
+    /** Calls the agent. The line must be listening to hear the answer come back. */
+    private fun callAgent() {
+        if (CallService.isRunning) {
+            IncomingCallActivity.launchOutgoing(this)
+            return
+        }
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            Errors.dialog(
+                this,
+                "Notifications are off",
+                "Android needs notification access for calls to ring and for problem alerts. " +
+                    "Allow notifications for Ntfy Phone, then call again.",
+                positive = "Open settings",
+                onPositive = { openNotificationSettings() },
+                negative = "Not now"
+            )
+            return
+        }
+        CallService.start(this)
+        statusSub.text = "Starting the listener…"
+        main.postDelayed({
+            if (!isFinishing) IncomingCallActivity.launchOutgoing(this)
+        }, 900L)
+        main.postDelayed({ refresh() }, 1200)
     }
 
     private fun copyTopic() {
@@ -242,8 +275,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         val running = CallService.isRunning
-        // Resolves against the Material You scheme when the phone provides one.
-        // Pink is reserved for ending calls and resetting, so an idle line is neutral.
+        // The app's own mint accent marks a listening line; idle stays neutral.
         dot.setTextColor(
             MaterialColors.getColor(
                 dot,
@@ -265,25 +297,24 @@ class MainActivity : AppCompatActivity() {
         // Editing lives in Settings; this is a quiet, copyable reference.
         topicText.text = formatLineNumber(Prefs.topic(this))
 
-        val calls = History.calls(this).size
-        btnHistory.text = if (calls > 0) {
-            "History · ${History.plural(calls, "call")}"
-        } else {
-            "History"
-        }
-        btnVoicemail.text = when {
-            Voicemail.count(this) == 0 -> "Voicemail"
-            Voicemail.unread(this) > 0 -> "Voicemail · ${Voicemail.unread(this)} new"
-            else -> "Voicemail · ${Voicemail.count(this)}"
-        }
+        countHistory.text = History.calls(this).size.toString()
+        val mail = Voicemail.count(this)
+        val unreadMail = Voicemail.unread(this)
+        countVoicemail.text = mail.toString()
+        labelVoicemail.text = if (unreadMail > 0) "$unreadMail new" else "Voicemail"
         val notes = NotificationLog.count(this)
         val unacked = NotificationLog.unacknowledged(this)
-        btnNotifications.text = when {
-            notes == 0 -> "Notifications"
-            unacked > 0 -> "Notifications · $unacked new"
-            else -> "Notifications · $notes"
-        }
+        countNotifications.text = notes.toString()
+        labelNotifications.text = if (unacked > 0) "$unacked new" else "Alerts"
+        val fresh = ContextCompat.getColor(this, R.color.accent)
+        val normal = MaterialColors.getColor(countVoicemail, com.google.android.material.R.attr.colorOnSurface)
+        countVoicemail.setTextColor(if (unreadMail > 0) fresh else normal)
+        countNotifications.setTextColor(if (unacked > 0) fresh else normal)
         btnToggle.text = if (running) "Stop listening" else "Start listening"
+        btnToggle.setIconResource(if (running) R.drawable.ic_stop else R.drawable.ic_call)
+        btnToggle.iconTint = ColorStateList.valueOf(
+            MaterialColors.getColor(btnToggle, com.google.android.material.R.attr.colorOnSurface)
+        )
         if (!running && Prefs.wantListening(this)) {
             statusSub.text = "Starting the listener…"
         }

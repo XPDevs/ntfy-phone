@@ -1,36 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- One accent (mint) on neutral greys. Red is reserved for destructive actions. -->
-    <color name="bg">#0F1419</color>
-    <color name="bg_top">#131A21</color>
-    <color name="card">#181F27</color>
-    <color name="card_stroke">#2A3540</color>
-    <color name="card_high">#202A34</color>
-    <color name="card_highest">#26323D</color>
-    <color name="outline">#3C4A57</color>
-    <color name="outline_variant">#2A3540</color>
+    <!-- Deep ink surfaces, one mint accent. Red ends a call, green answers one. -->
+    <color name="bg">#080D12</color>
+    <color name="bg_top">#0E1B24</color>
+    <color name="card">#101922</color>
+    <color name="card_stroke">#1F2E3A</color>
+    <color name="card_high">#15212C</color>
+    <color name="card_highest">#1B2A37</color>
+    <color name="outline">#3A4B59</color>
+    <color name="outline_variant">#22313D</color>
 
-    <color name="text">#E6EDF3</color>
-    <color name="text_dim">#B4C0CB</color>
+    <color name="text">#F0F5F9</color>
+    <color name="text_dim">#9DB0BF</color>
 
     <color name="accent">#8FE3BB</color>
-    <color name="on_accent">#06301F</color>
-    <color name="accent_dark">#173D2E</color>
-    <color name="on_accent_dark">#A9F2D0</color>
+    <color name="on_accent">#042A1D</color>
+    <color name="accent_dark">#123C2E</color>
+    <color name="on_accent_dark">#A7F3D0</color>
+    <color name="accent_soft">#1F8FE3BB</color>
 
-    <!-- Secondary text accent: neutral, so mint stays the only colour accent. -->
-    <color name="blue">#C3D0DC</color>
+    <!-- Secondary text accent: cool neutral, so mint stays the only colour accent. -->
+    <color name="blue">#C3D4E4</color>
     <color name="on_blue">#16202A</color>
-    <color name="blue_dark">#26323D</color>
+    <color name="blue_dark">#243443</color>
     <color name="on_blue_dark">#DCE5EE</color>
 
-    <color name="red">#FFB3B8</color>
-    <color name="on_red">#4A0910</color>
-    <color name="red_dark">#5A1B22</color>
+    <color name="red">#FF9AA2</color>
+    <color name="on_red">#3D060C</color>
+    <color name="red_dark">#4E161D</color>
     <color name="on_red_dark">#FFDADB</color>
 
     <color name="warning">#FFC078</color>
     <color name="on_warning">#402A00</color>
+
+    <!-- Call screen controls use fixed call colours, like a dialer. -->
+    <color name="call_red">#F14650</color>
+    <color name="call_green">#1FC77A</color>
+    <color name="on_call_button">#FFFFFF</color>
+    <color name="call_glass">#26FFFFFF</color>
+    <color name="call_label">#C9D6E2</color>
+    <color name="call_ring">#8FE3BB</color>
 
     <color name="black">#000000</color>
 </resources>

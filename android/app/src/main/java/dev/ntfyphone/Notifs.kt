@@ -239,7 +239,7 @@ object Notifs {
             .setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUp))
             .addPerson(person)
             .setContentTitle(name)
-            .setContentText("In call · reading the agent out loud")
+            .setContentText("In call · tap to return")
             .setContentIntent(open)
             .setOngoing(true)
             .setAutoCancel(false)

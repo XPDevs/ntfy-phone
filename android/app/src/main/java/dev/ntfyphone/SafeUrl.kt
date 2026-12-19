@@ -39,7 +39,7 @@ object SafeUrl {
         ".internal",
         ".home.arpa",
         ".in-addr.arpa",
-        ".ip6.arpa"
+        ".ip6.arpa",
         "192.168.x.xxx"
     )
 

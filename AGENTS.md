@@ -73,9 +73,11 @@ export ANDROID_HOME=/path/to/android-sdk
 - UI text is written inline in the layouts, in plain, calm English. There is no string
   resource catalogue and no localisation; match the existing tone instead of adding
   `strings.xml` entries.
-- Dark mint palette with pink reserved for destructive actions (End call, Decline, Reset
-  everything). Shared widget styles live in `res/values/themes.xml`
-  (`Widget.NtfyPhone.TextField`, `Widget.NtfyPhone.Slider`).
+- Dark ink surfaces with one mint accent (`accent`). The call screen uses fixed call
+  colours: red (`call_red`) ends or declines a call, green (`call_green`) answers one,
+  and the middle of the screen stays empty between the clock and the controls. Shared
+  widget and text styles live in `res/values/themes.xml` (`Widget.NtfyPhone.TextField`,
+  `Widget.NtfyPhone.Slider`, `Text.CallClock`, `Text.CallName`, ...).
 - Touch targets are at least 48 dp. Comments explain *why*, not *what*.
 - `Prefs` is the only place settings are read or written. Add a key there, not ad hoc in
   an activity. Keep old keys and defaults so an upgrade keeps the user's settings.
@@ -93,7 +95,10 @@ independently:
    and `name` for calls, so older apps still work. Unknown fields are ignored, plain
    text must keep ringing, and `reply`/`ack`/`from:<device>` tags mean "the phone's own
    message, ignore it". Types are `call`, `alert`, `urgent`, `silent`, plus `speak`,
-   `hangup`, `voicemail` and `ack`.
+   `hangup`, `voicemail` and `ack`, and the two-way call set `dial`, `answer`, `talk`
+   and `missed`. `answer` accepts a `dial` (its text is an optional greeting), `talk`
+   carries one transcribed user line, and `missed` reports a call that nobody answered
+   on either side.
 2. **Crypto.** `Crypto.kt` and `seal()` in the Python script must stay byte-compatible:
    AES-256-GCM, 12-byte IV, 128-bit tag, PBKDF2-HMAC-SHA256 with 120 000 iterations,
    a random 16-byte salt per message, base64 (no wrap) in
@@ -126,6 +131,11 @@ one and `versionName` for every build that ships. The About screen reads it from
   the foreground service all have to end together. `NtfyConnectionService` tracks every
   live connection; `CallService.dropCall` cleans up even when a screen is attached.
   Keep those invariants.
+- Two-way calls have one turn at a time in `IncomingCallActivity`: listening (mic
+  open), thinking (`talk` sent, mic closed), speaking (reply read out, mic closed).
+  Never start `VoiceInput` outside the listening turn, while muted, or before the
+  call is answered. `CallBackground` has no screen, so a handed-off call is one-way
+  until the call screen is reopened.
 - The app reads messages by polling. Anything that assumes a long-lived stream does not
   fit.
 - Repeats are alarm-backed and best-effort under Doze. `Repeats.MAX_REPEATS` is the

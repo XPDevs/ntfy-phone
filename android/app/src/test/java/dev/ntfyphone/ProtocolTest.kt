@@ -174,6 +174,39 @@ class ProtocolTest {
     }
 
     @Test
+    fun `dial, talk and missed envelopes are well formed`() {
+        val dial = JSONObject(Protocol.dialJson("call-1", "My phone"))
+        assertEquals("dial", dial.getString("type"))
+        assertEquals("call-1", dial.getString("session"))
+        assertEquals("My phone", dial.getString("name"))
+        assertTrue(dial.getString("text").contains("My phone"))
+
+        val talk = JSONObject(Protocol.talkJson("call-1", "what is the weather", "u-1"))
+        assertEquals("talk", talk.getString("type"))
+        assertEquals("call-1", talk.getString("session"))
+        assertEquals("what is the weather", talk.getString("text"))
+        assertEquals("u-1", talk.getString("id"))
+
+        val missed = JSONObject(Protocol.missedJson("call-1", "My AI"))
+        assertEquals("missed", missed.getString("type"))
+        assertEquals("Missed call from My AI", missed.getString("text"))
+    }
+
+    @Test
+    fun `new call types are known and answer text is parsed as the greeting`() {
+        listOf("dial", "answer", "talk", "missed").forEach {
+            assertTrue(Protocol.KNOWN_TYPES.contains(it))
+        }
+        val env = Protocol.parse(
+            """{"v":2,"type":"answer","session":"call-1","name":"Buffy","text":"Hello there"}"""
+        )!!
+        assertEquals(Protocol.TYPE_ANSWER, env.type)
+        assertEquals("call-1", env.session)
+        assertEquals("Buffy", env.name)
+        assertEquals("Hello there", env.text)
+    }
+
+    @Test
     fun `the phone ignores its own replies and acks`() {
         assertTrue(Protocol.isOwnMessage(listOf("reply"), "dev"))
         assertTrue(Protocol.isOwnMessage(listOf("ack"), "dev"))

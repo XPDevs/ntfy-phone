@@ -10,7 +10,8 @@ analytics and no XPDevs server. Messages travel over [ntfy](https://ntfy.sh), a 
 open-source publish/subscribe relay you can use publicly or host yourself.
 
 Built by [XPDevs](https://github.com/XPDevs). Package `dev.ntfyphone`.
-**Status: 2.4.0** — builds and unit tests pass; not published on any store yet.
+**Status: 2.5.0** — builds, unit tests and emulator call tests pass; not published on
+any store yet.
 Android 8.0+ (API 26), target API 36.
 
 ![The main screen](screenshots/shot-home.png)
@@ -20,12 +21,20 @@ Android 8.0+ (API 26), target API 36.
 - **Real incoming calls.** A self-managed Telecom connection, a full-screen call
   screen, ringing and vibration, the system call UI and an ongoing call card — not
   just a notification.
+- **Two-way AI calls, both ways.** Answer an incoming call, or tap **Call my AI** on
+  the home screen to ring your agent with a ringback tone. Once answered, speak:
+  when you stop, the phone sends your words to the agent as a `talk` message, closes
+  the microphone while the reply is read out, then listens again. Mute closes the
+  microphone; Speaker chooses phone, loudspeaker or Bluetooth. A call nobody answers,
+  on either side, is published as `missed`.
 - **A universal notification API.** One JSON envelope with `title`, `message`,
   `priority`, `type`, `voice`, `source`, `tags`, `timestamp` and `id`, plus
   acknowledgement. Four types: `call`, `alert`, `urgent` and `silent`.
 - **On-device speech.** A Piper `en_US-kristin` VITS voice runs through sherpa-onnx
   inside the app, with Android's own TTS as the fallback. No cloud text-to-speech and
-  no audio upload.
+  no audio upload. For two-way calls, Android's speech recogniser turns your speech
+  into text: the on-device recogniser is preferred where available, with the phone's
+  default speech service as fallback. The app records no audio.
 - **Acknowledgement and bounded repeats.** The phone can report that a notification
   was seen, and can ring again a limited number of times (0–3) if it was not.
 - **Recognisable senders.** A caller or notification shows the source, the title,
@@ -86,8 +95,8 @@ the same design and adds Notifications, ring switches and repeat controls.</sub>
 - Anyone who wants a notification receiver that is **small, local-first and free of
   accounts**.
 
-It is not a team pager, a two-way messenger or a replacement for emergency services.
-The phone speaks; it does not listen. One topic normally belongs to one phone.
+It is not a team pager, a group chat or a replacement for emergency services. One
+topic normally belongs to one phone.
 
 ## How it works
 
@@ -197,6 +206,21 @@ CALL_SENT id=AbC123 session=6f1c... name=Buffy priority=4 chars=64
 | `say --session ID` | Speaks another line into the call that is already open |
 | `end --session ID` | Hangs the call up |
 | `voicemail` | Drops a message into the voicemail menu without ringing |
+| `serve` | Runs an agent loop: answers `dial`, replies to each `talk` line with `speak` |
+
+An agent that can be called runs the loop with `serve`. It answers `dial` with
+`answer` (its text is an optional greeting), and for every `talk` transcript it runs
+`--exec` with the text on stdin and the turn in `NTFY_USER_TEXT` / `NTFY_SESSION`, then
+sends the command's stdout back as `speak`:
+
+```bash
+python3 python/ntfy-phone.py serve --topic "$NTFY_TOPIC" --name "Buffy" \
+  --about "Your AI is on the line" --greeting "Hello, how can I help?" \
+  --exec "python3 my_agent.py"
+```
+
+`--once` exits after the first answered call ends; `--timeout SECONDS` stops the loop.
+Without `--exec`, `serve` only prints `HEARD` lines.
 
 Options: `--topic` (or `NTFY_TOPIC`), `--key` (or `NTFY_KEY`), `--server` (default
 `https://ntfy.sh`), `--name`, `--title`, `--about`/`--summary` (90 characters),
@@ -550,17 +574,18 @@ export ANDROID_HOME=/path/to/android-sdk
 ./scripts/test.sh
 ```
 
-- 58 JVM unit tests cover topic generation, notification ID stability/ranges, envelope parsing (missing, invalid, legacy
-  and oversized fields), priorities, types, encryption round-trips, wrong keys,
-  acknowledgement JSON, repeat limits, URL/IP validation, image sniffing and payload
-  limits.
-- 13 Python tests cover the sender's envelope, aliases, tag normalisation, priorities,
-  timestamps, avatar URL/SSRF rules and AES-GCM compatibility (the crypto tests need
-  `cryptography`).
-- No Android instrumentation, emulator or physical-device run was possible in the build
-  environment used for 2.4.0. Android 13, 14, 15 and 16 UI behaviour, ringing, the
-  full-screen call screen and reboot persistence are **not** claimed as tested; see
-  [`docs/TESTING.md`](docs/TESTING.md) for the exact commands and the gaps.
+- 60 JVM unit tests cover topic generation, notification ID stability/ranges, envelope
+  parsing (missing, invalid, legacy and oversized fields, the new call types),
+  priorities, encryption round-trips, wrong keys, acknowledgement JSON, repeat limits,
+  URL/IP validation, image sniffing and payload limits.
+- 29 Python tests cover the sender's envelope, aliases, tag normalisation, priorities,
+  timestamps, avatar URL/SSRF rules, the `serve` agent state machine and AES-GCM
+  compatibility (the crypto tests need `cryptography`).
+- `docs/TESTING.md` lists the emulator checks run for 2.5.0: outgoing and incoming
+  calls against a local ntfy stub and the Python agent, decline, ring-out and
+  unanswered `missed` messages, speaker routes and mute. Real speech recognition audio
+  could not be fed to the emulator, so transcription itself was not heard; see that
+  file for the gaps.
 
 ## Known limitations and Play blockers
 
@@ -579,7 +604,13 @@ export ANDROID_HOME=/path/to/android-sdk
   repeat is delivered as an urgent notification with Acknowledge and Dismiss instead
   of the call screen.
 - One call at a time, with a small call-waiting queue. A call kept alive without its
-  screen runs for at most ten minutes.
+  screen runs for at most ten minutes, and the microphone is closed while the call
+  screen is not open.
+- Two-way calls need a speech recognition service on the phone. Where the on-device
+  recogniser has no language pack, the app falls back to the phone's default service;
+  if recognition keeps failing, the call stays one-way (listen only). What you say is
+  sent to the agent as a `talk` message over ntfy, so the same server visibility and
+  optional encryption apply to it as to every other message.
 - The app polls every 1.5 s while listening; there is no push (FCM) path by design.
 
 ## Repository layout

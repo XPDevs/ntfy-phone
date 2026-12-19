@@ -809,6 +809,36 @@ class CallService : Service() {
                 }
             }
 
+            Protocol.TYPE_ANSWER -> {
+                // The agent accepted the user's outgoing call. Its text is an optional
+                // greeting, read out once the call opens.
+                val session = envelope.session
+                if (session == null || session != openSession) {
+                    Log.i(TAG, "ignoring answer for unknown session $session")
+                    return
+                }
+                val name = envelope.name.ifBlank { envelope.title }
+                if (!IncomingCallActivity.deliverAnswer(
+                        this, session, envelope.text, msg.id, name, envelope.avatar
+                    )
+                ) {
+                    Log.i(TAG, "answer arrived with no call screen, session=$session")
+                }
+            }
+
+            Protocol.TYPE_DECLINED, Protocol.TYPE_BUSY -> {
+                // The agent turned down (or is busy for) the user's outgoing call.
+                val session = envelope.session
+                if (session == null || session != openSession) {
+                    Log.i(TAG, "ignoring ${envelope.type} for unknown session $session")
+                    return
+                }
+                val outcome = if (envelope.type == Protocol.TYPE_BUSY) "busy" else "declined"
+                if (!IncomingCallActivity.deliverOutcome(this, session, outcome)) {
+                    Log.i(TAG, "${envelope.type} arrived with no call screen, session=$session")
+                }
+            }
+
             Protocol.TYPE_HANGUP -> {
                 val session = envelope.session
                 if (session != null && session != openSession) {
@@ -1014,6 +1044,8 @@ class CallService : Service() {
         val watchdog = Runnable {
             if (openSession == session && !IncomingCallActivity.isAnswered) {
                 Log.i(TAG, "call rang out unanswered, marking missed $session")
+                // Tell the agent its call was not answered, like the call screen does.
+                publishEnvelope(Protocol.missedJson(session, caller), session)
                 NtfyConnectionService.ended(android.telecom.DisconnectCause.MISSED)
                 History.startCall(this, session, caller)
                 History.endCall(this, session, "missed")

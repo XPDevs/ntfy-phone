@@ -70,7 +70,7 @@
                     android:layout_marginTop="10dp"
                     android:gravity="center"
                     android:lineSpacingExtra="4dp"
-                    android:text="Ntfy Phone rings like a real call and reads the message out loud. There is no microphone and nothing to tap while it talks — you just listen."
+                    android:text="Ntfy Phone rings like a real call and reads the message out loud. Answer to talk back: when you stop speaking, your words go to your AI, its reply is read out, then the phone listens again. You can call your AI too."
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="15sp" />
             </LinearLayout>
