@@ -26,6 +26,10 @@ import java.util.Locale
  *   speak      add a line to the call with `session`
  *   hangup     end the call with `session`
  *   ack        published by this phone when a notification is acknowledged
+ *   dial       published by this phone when the user calls the agent
+ *   answer     published by the agent to accept a `dial`; its text is an optional greeting
+ *   talk       published by this phone: a transcribed user line in an open call
+ *   missed     published by this phone when a call was not answered (either side)
  *
  * Everything is validated and capped before it reaches the UI, the speaker or disk:
  * an untrusted topic must not be able to push a huge payload through the app.
@@ -44,6 +48,10 @@ object Protocol {
     const val TYPE_REPLY = "reply"
     const val TYPE_DECLINED = "declined"
     const val TYPE_BUSY = "busy"
+    const val TYPE_DIAL = "dial"
+    const val TYPE_ANSWER = "answer"
+    const val TYPE_TALK = "talk"
+    const val TYPE_MISSED = "missed"
 
     /** ntfy's own default message cap is 4 KB; this is a generous outer bound. */
     const val MAX_BODY_CHARS = 64 * 1024
@@ -62,7 +70,7 @@ object Protocol {
     private const val MIN_TIMESTAMP = 946_684_800_000L // 2000-01-01
     private const val TIMESTAMP_SLACK_MS = 24 * 60 * 60 * 1000L
 
-    /** Every notification type the app knows how to present. */
+    /** Every envelope type the app knows how to present or publish. */
     val KNOWN_TYPES = setOf(
         TYPE_CALL,
         TYPE_ALERT,
@@ -71,7 +79,11 @@ object Protocol {
         TYPE_VOICEMAIL,
         TYPE_SPEAK,
         TYPE_HANGUP,
-        TYPE_ACK
+        TYPE_ACK,
+        TYPE_DIAL,
+        TYPE_ANSWER,
+        TYPE_TALK,
+        TYPE_MISSED
     )
 
     data class Envelope(
@@ -223,6 +235,50 @@ object Protocol {
         put("v", 1)
         put("type", TYPE_BUSY)
         put("session", session)
+    }.toString()
+
+    /**
+     * Published when the user calls the agent from the phone. The agent answers
+     * with `answer` (optionally with a greeting in `text`) or does not answer at
+     * all, in which case the phone publishes `missed` when the dial times out.
+     */
+    fun dialJson(session: String, fromName: String): String = JSONObject().apply {
+        put("v", 2)
+        put("type", TYPE_DIAL)
+        put("session", session)
+        put("id", session)
+        if (fromName.isNotBlank()) {
+            put("name", fromName)
+            put("title", fromName)
+        }
+        val line = if (fromName.isBlank()) "Incoming call" else "$fromName is calling"
+        put("text", line)
+        put("message", line)
+        put("timestamp", System.currentTimeMillis())
+    }.toString()
+
+    /** One transcribed user line, sent to the agent over ntfy like any message. */
+    fun talkJson(session: String, text: String, eventId: String = ""): String =
+        JSONObject().apply {
+            put("v", 2)
+            put("type", TYPE_TALK)
+            put("session", session)
+            if (eventId.isNotBlank()) put("id", eventId)
+            put("text", text)
+            put("message", text)
+            put("timestamp", System.currentTimeMillis())
+        }.toString()
+
+    /** Tells the agent the call was not answered, whichever side placed it. */
+    fun missedJson(session: String, fromName: String): String = JSONObject().apply {
+        put("v", 2)
+        put("type", TYPE_MISSED)
+        put("session", session)
+        put("id", session)
+        val line = if (fromName.isBlank()) "Missed call" else "Missed call from $fromName"
+        put("text", line)
+        put("message", line)
+        put("timestamp", System.currentTimeMillis())
     }.toString()
 
     /**

@@ -26,8 +26,18 @@ body, a notification type, a priority, a caller name, a short description, an im
 URL, a voice preference, tags, an event time and an event id. The app also reads the
 topic name and the server address you configured.
 
-There is no account and no identity beyond the topic. Nothing is sent to XPDevs. The
-app opens no microphone, records no audio and uploads no audio.
+There is no account and no identity beyond the topic. Nothing is sent to XPDevs.
+
+The app records no audio. A call is two-way only after it is answered: while the
+call is listening, the app opens the microphone and Android's speech recognition
+turns your speech into text. Where Android offers an on-device recogniser (Android
+12 and later with one installed), the app asks for that one and the audio stays on
+the phone. Otherwise the phone's default speech service may send audio to its
+provider under that provider's own privacy policy. The microphone is closed while
+the AI's reply is read out, while Mute is on, and while the AI is thinking. The
+app keeps only the transcript text, never the audio. Your words are sent to your AI
+as a `talk` message over the same ntfy topic as every other message, so the same
+encryption and server visibility in this policy apply to them.
 
 ## 2. How messages travel
 

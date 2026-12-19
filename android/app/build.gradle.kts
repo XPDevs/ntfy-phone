@@ -39,8 +39,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Bump on every build that ships so an installed APK can be identified.
-        versionCode = 18
-        versionName = "2.4.0"
+        versionCode = 19
+        versionName = "2.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Ring the Ntfy Phone app and have it read a message out loud.
+"""Ring the Ntfy Phone app and read a message out loud, or answer when the phone calls.
 
-One-way by default: the phone rings, you answer, the message is spoken. It never
-opens a microphone, records you or sends audio. If the phone answers or the user
-acknowledges, an optional `ack` envelope comes back on the same topic; --wait-ack
-waits for it.
+The phone rings, you answer, the message is spoken. With `serve` the agent also
+answers calls the user starts from the phone: it accepts the call, receives each
+spoken turn as a `talk` envelope, and replies with `speak` text that the phone
+reads out loud. If the phone answers or the user acknowledges a `call`, an
+optional `ack` envelope comes back on the same topic; --wait-ack waits for it.
 
   python3 ntfy-phone.py call --topic CODE "Build finished. Two tests still failing."
 
@@ -27,6 +28,10 @@ waits for it.
   # Wait for the phone to acknowledge it (and print ACKED, or exit 6).
   python3 ntfy-phone.py call --topic CODE --wait-ack 90 "Please confirm."
 
+  # Answer the user's calls from the phone and reply with a command's output.
+  python3 ntfy-phone.py serve --topic CODE --name "Buffy" \\
+      --greeting "Hello, how can I help?" --exec "python3 my_agent.py"
+
 Wire format
 -----------
 The ntfy message body is a JSON object. The app reads version 2 (universal) and
@@ -44,6 +49,26 @@ version 1 (original call) envelopes. The universal fields are additive:
   {"v":1,"type":"speak", "session":"<id>","text":"..."}
   {"v":1,"type":"hangup","session":"<id>"}
   {"v":1,"type":"voicemail","session":"<id>","text":"..."}
+
+Two-way calls add four envelope types on the same topic:
+
+  {"v":2,"type":"dial","session":"<id>","id":"<id>","name":"<phone name>",
+   "title":"<phone name>","text":"<phone name> is calling","message":"..."}
+  {"v":2,"type":"answer","session":"<id>","name":"<agent>","title":"<agent>",
+   "about":"...","text":"<optional greeting>","message":"<optional greeting>"}
+  {"v":2,"type":"talk","session":"<id>","id":"<event id>",
+   "text":"<what the user said>","message":"<what the user said>"}
+  {"v":2,"type":"missed","session":"<id>","id":"<id>",
+   "text":"Missed call from <phone name>","message":"..."}
+
+`dial` is published by the phone when the user calls the agent. The agent
+answers with `answer` (or `busy` when it is already on another call) and then
+reads each `talk`, the phone's on-device transcript of what the user said. The
+agent replies with `speak` text for that session, which the phone reads out
+loud; the phone then listens for the next turn. `missed` is published by the
+phone when a call is not answered: the agent did not answer a `dial` in time, or
+the user missed or declined the agent's call. `declined` and `hangup` are
+unchanged.
 
 `message` is the new name for `text`; both are written so an older phone still
 reads the message. A `voicemail`, `silent` or `alert` that does not ring is kept
@@ -65,7 +90,27 @@ same topic:
 
 Because the answer travels on the topic that carried the notification, no
 callback endpoint or credential is needed. `--wait-ack SECONDS` polls the topic
-after publishing and prints `ACKED` when it arrives; it exits 6 on timeout.
+after publishing and prints `ACKED` when it arrives (or `DECLINED`, `HUNG_UP`,
+`MISSED`); it exits 6 on timeout.
+
+Serving two-way calls
+---------------------
+`serve` polls the topic and answers the user's calls:
+
+  python3 ntfy-phone.py serve --topic CODE --name "Buffy" \\
+      --greeting "Hello, how can I help?" --exec "python3 my_agent.py"
+
+On a `dial` it publishes `answer` (with the name, the short `--about` line and
+the optional greeting the phone reads first) and prints `INCOMING_CALL` and
+`ANSWERED`. While another call is active it publishes `busy` instead. For each
+`talk` from the active session it prints `HEARD`; with `--exec` it runs
+`/bin/sh -c CMD` with the user's text on stdin and in `NTFY_USER_TEXT` (and the
+session in `NTFY_SESSION`), and publishes the command's stdout as `speak`, so
+the phone reads it out loud. Without `--exec` it only prints `HEARD` and the
+agent can reply from another process with `say --session`. `hangup`, `declined`
+and `missed` end the call and print `CALL_ENDED` (or `MISSED` when no call was
+active). `--once` exits after the first answered call ends; `--timeout SECONDS`
+stops after that many seconds.
 
 Encryption
 ----------
@@ -101,6 +146,7 @@ import os
 import re
 import secrets
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -120,6 +166,11 @@ SALT = b"ntfy-phone-v1"  # legacy only: new messages carry a random salt
 SALT_BYTES = 16
 TAG_BYTES = 16
 NOTIFY_TYPES = {"alert", "urgent", "silent"}
+# wait_for_ack stops on any of these: a decision, a hangup or a missed call.
+WAIT_TERMINAL_TYPES = ("ack", "declined", "hangup", "missed")
+# A model turn can be slow, but not forever.
+EXEC_TIMEOUT_SECONDS = 300
+SERVE_POLL_SECONDS = 1.5
 
 PRIORITIES = {
     "min": 1,
@@ -305,10 +356,11 @@ def wait_for_ack(server, topic, since_id, event_id, session, key, timeout):
                         env = json.loads(body)
                     except ValueError:
                         continue
-                    # A decision ends the wait: acknowledged, declined, or the call
-                    # was hung up. A hangup is not a positive ack, but it is a result
-                    # the sender should not have to wait out the timeout for.
-                    if env.get("type") not in ("ack", "declined", "hangup"):
+                    # A decision ends the wait: acknowledged, declined, missed, or
+                    # the call was hung up. A hangup or a missed call is not a
+                    # positive ack, but it is a result the sender should not have to
+                    # wait out the timeout for.
+                    if env.get("type") not in WAIT_TERMINAL_TYPES:
                         continue
                     if (event_id and env.get("id") == event_id) or (
                         session and env.get("session") == session
@@ -522,12 +574,260 @@ def publish(server, topic, message, priority, title=AGENT):
         return None
 
 
+def answer_envelope(session, name, about=None, greeting=None):
+    """The agent's acceptance of a `dial` from the phone."""
+    return envelope(
+        "answer",
+        (greeting or "")[:8000],
+        session,
+        name=name or AGENT,
+        about=(about or "")[:140] or None,
+    )
+
+
+def busy_envelope(session):
+    return json.dumps(
+        {"v": 2, "type": "busy", "session": session}, separators=(",", ":")
+    )
+
+
+class AgentSession:
+    """The agent's side of a two-way call, without any network.
+
+    Feed one parsed envelope to [handle]; it returns the envelopes to publish
+    (JSON strings, not yet sealed) and the event lines to print. The polling loop
+    in [serve] does the publishing and printing, so tests can drive a whole
+    conversation without a server.
+    """
+
+    def __init__(self, name=AGENT, about="", greeting=""):
+        self.name = (name or AGENT).strip() or AGENT
+        self.about = (about or "").strip()
+        self.greeting = (greeting or "").strip()
+        self.active_session = None
+        # True once an answered call has ended; --once uses it to stop.
+        self.ended = False
+
+    def handle(self, env, reply=None):
+        """Returns (envelopes_to_publish, lines_to_print).
+
+        [reply] is an optional callable (session, text) -> str used for each
+        spoken turn. Without it a `talk` is only printed and the agent can
+        answer later with the `say` command.
+        """
+        out = []
+        lines = []
+        if not isinstance(env, dict):
+            return out, lines
+        kind = str(env.get("type") or "").strip().lower()
+        session = str(env.get("session") or "").strip()
+        text = env.get("message")
+        if not text:
+            text = env.get("text") or ""
+        text = str(text).strip()
+
+        if kind == "dial":
+            if not session:
+                return out, lines
+            if self.active_session is None:
+                self.active_session = session
+                out.append(
+                    answer_envelope(
+                        session, self.name, self.about, self.greeting
+                    )
+                )
+                caller = str(env.get("name") or env.get("title") or "").strip()
+                lines.append(
+                    f"INCOMING_CALL session={session} from={caller or 'Unknown'}"
+                )
+                lines.append(f"ANSWERED session={session} name={self.name}")
+            elif session != self.active_session:
+                out.append(busy_envelope(session))
+                lines.append(f"BUSY session={session}")
+            return out, lines
+
+        if kind == "talk":
+            if not session or session != self.active_session:
+                return out, lines
+            lines.append(f"HEARD session={session} text={text}")
+            if reply is not None:
+                answer = ""
+                try:
+                    answer = str(reply(session, text) or "").strip()
+                except Exception as exc:
+                    lines.append(f"EXEC_FAILED session={session} error={exc}")
+                if answer:
+                    out.append(envelope("speak", answer, session))
+                    lines.append(f"REPLIED session={session} chars={len(answer)}")
+                else:
+                    lines.append(f"NO_REPLY session={session}")
+            return out, lines
+
+        if kind in ("hangup", "declined", "missed"):
+            if self.active_session is not None and session == self.active_session:
+                self.active_session = None
+                self.ended = True
+                lines.append(f"CALL_ENDED session={session} reason={kind}")
+            elif kind in ("missed", "declined"):
+                lines.append(f"MISSED session={session or '?'}")
+            return out, lines
+
+        # answer, speak, ack, alert, urgent, silent, call, voicemail and anything
+        # unknown are not for the agent to act on.
+        return out, lines
+
+
+def run_exec(cmd, session, text, timeout=EXEC_TIMEOUT_SECONDS):
+    """Run the agent's command for one spoken turn; stdout becomes the reply."""
+    env = dict(os.environ)
+    env["NTFY_USER_TEXT"] = text
+    env["NTFY_SESSION"] = session
+    try:
+        proc = subprocess.run(
+            ["/bin/sh", "-c", cmd],
+            input=text,
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"command timed out after {timeout}s")
+    if proc.stderr:
+        sys.stderr.write(proc.stderr[:2000])
+        if not proc.stderr.endswith("\n"):
+            sys.stderr.write("\n")
+    if proc.returncode != 0:
+        raise RuntimeError(f"command exited with status {proc.returncode}")
+    return proc.stdout
+
+
+def serve(
+    server,
+    topic,
+    key,
+    name=AGENT,
+    about="",
+    greeting="",
+    exec_cmd=None,
+    once=False,
+    timeout=None,
+    poll_interval=SERVE_POLL_SECONDS,
+    publish_fn=None,
+    out=None,
+):
+    """Poll the topic and act as the agent for calls the phone starts."""
+    out = out or sys.stdout
+    state = AgentSession(name=name, about=about, greeting=greeting)
+    title = name or AGENT
+    own_ids = set()
+    cursor = "10m"
+    deadline = time.time() + timeout if timeout else None
+    quoted_topic = urllib.parse.quote(topic, safe="")
+
+    def say(line):
+        print(line, file=out, flush=True)
+
+    def send(body):
+        payload = body
+        sent_title = title
+        if key:
+            payload = seal(body, key)
+            sent_title = SEALED_TITLE
+        if publish_fn is not None:
+            mid = publish_fn(payload, sent_title)
+        else:
+            mid = publish(server, topic, payload, None, title=sent_title)
+        if mid:
+            own_ids.add(mid)
+
+    def reply(session, text):
+        if not exec_cmd:
+            return ""
+        return run_exec(exec_cmd, session, text)
+
+    try:
+        while True:
+            if once and state.ended:
+                return 0
+            if deadline is not None and time.time() >= deadline:
+                say("SERVE_TIMEOUT")
+                return 0
+            url = (
+                f"{server}/{quoted_topic}/json?poll=1&since="
+                + urllib.parse.quote(cursor, safe="")
+            )
+            request = urllib.request.Request(
+                url,
+                headers={
+                    "Accept": "application/x-ndjson",
+                    "User-Agent": "ntfy-phone/2.5",
+                },
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    for raw in response:
+                        line = raw.decode("utf-8", "replace").strip()
+                        if not line:
+                            continue
+                        try:
+                            item = json.loads(line)
+                        except ValueError:
+                            continue
+                        if item.get("event") != "message":
+                            continue
+                        message_id = item.get("id") or ""
+                        if message_id:
+                            cursor = message_id
+                        if message_id and message_id in own_ids:
+                            continue
+                        body = item.get("message") or ""
+                        if key:
+                            try:
+                                body = open_sealed(body, key)
+                            except MissingCrypto:
+                                raise
+                            except Exception:
+                                continue
+                        try:
+                            env = json.loads(body)
+                        except ValueError:
+                            continue
+                        outbound, lines = state.handle(
+                            env, reply if exec_cmd else None
+                        )
+                        for event_line in lines:
+                            say(event_line)
+                        for body_out in outbound:
+                            send(body_out)
+                        if once and state.ended:
+                            return 0
+            except MissingCrypto:
+                sys.stderr.write(
+                    "MISSING_CRYPTO: --key needs the cryptography package.\n"
+                    "Install it with: pip install cryptography\n"
+                )
+                return 4
+            except KeyboardInterrupt:
+                return 0
+            except Exception as exc:
+                sys.stderr.write(f"POLL_FAILED {exc}\n")
+            try:
+                time.sleep(poll_interval)
+            except KeyboardInterrupt:
+                return 0
+    except KeyboardInterrupt:
+        return 0
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="Have the phone ring and read a message out loud."
     )
     ap.add_argument(
-        "cmd", nargs="?", choices=["call", "say", "end", "send", "voicemail", "notify"]
+        "cmd",
+        nargs="?",
+        choices=["call", "say", "end", "send", "voicemail", "notify", "serve"],
     )
     ap.add_argument("text", nargs="?", default="", help='what to say, or "-" to read stdin')
     ap.add_argument("--topic", help="the topic code shown on the app's main screen")
@@ -553,7 +853,28 @@ def main():
         const=60,
         type=int,
         metavar="SECONDS",
-        help="wait for the phone's ack, decline or hangup (default 60 seconds)",
+        help="wait for the phone's ack, decline, hangup or missed call (default 60 seconds)",
+    )
+    ap.add_argument(
+        "--greeting",
+        help="serve: text the phone reads out as soon as it answers your call",
+    )
+    ap.add_argument(
+        "--exec",
+        dest="exec_cmd",
+        metavar="CMD",
+        help="serve: shell command that turns each spoken turn into a reply (stdout)",
+    )
+    ap.add_argument(
+        "--once",
+        action="store_true",
+        help="serve: exit after the first answered call ends",
+    )
+    ap.add_argument(
+        "--timeout",
+        type=int,
+        metavar="SECONDS",
+        help="serve: stop polling and exit after this many seconds",
     )
     ap.add_argument("--session", help="call id to speak into or hang up")
     ap.add_argument("--name", help="caller name the agent shows (default: Agent)")
@@ -591,7 +912,7 @@ def main():
 
     if not a.cmd:
         sys.stderr.write(
-            "NO_COMMAND: use call, say, end, voicemail, or --decrypt.\n"
+            "NO_COMMAND: use call, say, end, voicemail, serve, or --decrypt.\n"
         )
         return 4
 
@@ -615,6 +936,22 @@ def main():
         return 4
 
     key = (a.key or os.environ.get("NTFY_KEY") or "").strip()
+
+    if a.cmd == "serve":
+        server = (
+            a.server or os.environ.get("NTFY_SERVER") or "https://ntfy.sh"
+        ).rstrip("/")
+        return serve(
+            server,
+            topic,
+            key,
+            name=(a.name or "").strip()[:60] or AGENT,
+            about=(a.about or "").strip()[:140],
+            greeting=(a.greeting or "").strip()[:4000],
+            exec_cmd=(a.exec_cmd or "").strip() or None,
+            once=bool(a.once),
+            timeout=max(1, a.timeout) if a.timeout else None,
+        )
 
     name = (a.name or "").strip()[:60]
     about = (a.about or "").strip()[:140]
@@ -668,13 +1005,17 @@ def main():
             )
             return 4
         kind = "speak"
-    else:
+    elif cmd == "end":
         if not session:
             sys.stderr.write(
                 "NO_SESSION: end needs --session, the id printed by an earlier call.\n"
             )
             return 4
         kind = "hangup"
+    else:
+        # Unreachable: serve returned above and every other command is handled.
+        sys.stderr.write("BAD_COMMAND: use call, say, end, voicemail, notify or serve.\n")
+        return 4
 
     text = a.text
     if kind != "hangup":

@@ -2,10 +2,11 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Material You: on Android 12+ the whole palette follows the user's wallpaper.
-      The colours below are the fallback scheme for Android 8–11.
+      The app's own palette on every Android version, so the call screen and the
+      rest of the app look the same on every phone. The palette is deep ink with one
+      mint accent; red ends a call and green answers one.
     -->
-    <style name="Theme.NtfyPhone" parent="Theme.Material3.DynamicColors.Dark.NoActionBar">
+    <style name="Theme.NtfyPhone" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorPrimaryContainer">@color/accent_dark</item>
@@ -18,8 +19,8 @@
         <item name="colorOnTertiary">@color/on_accent</item>
         <item name="colorTertiaryContainer">@color/accent_dark</item>
         <item name="colorOnTertiaryContainer">@color/on_accent_dark</item>
-        <item name="colorError">@color/red</item>
-        <item name="colorOnError">@color/on_red</item>
+        <item name="colorError">@color/call_red</item>
+        <item name="colorOnError">@color/on_call_button</item>
         <item name="colorErrorContainer">@color/red_dark</item>
         <item name="colorOnErrorContainer">@color/on_red_dark</item>
         <item name="android:colorBackground">@color/bg</item>
@@ -28,9 +29,11 @@
         <item name="colorOnSurface">@color/text</item>
         <item name="colorSurfaceVariant">@color/card</item>
         <item name="colorOnSurfaceVariant">@color/text_dim</item>
+        <item name="colorSurfaceDim">@color/bg</item>
+        <item name="colorSurfaceBright">@color/card_high</item>
         <item name="colorSurfaceContainerLowest">@color/bg</item>
         <item name="colorSurfaceContainerLow">@color/card</item>
-        <item name="colorSurfaceContainer">@color/card_high</item>
+        <item name="colorSurfaceContainer">@color/card</item>
         <item name="colorSurfaceContainerHigh">@color/card_high</item>
         <item name="colorSurfaceContainerHighest">@color/card_highest</item>
         <item name="colorOutline">@color/outline</item>
@@ -46,9 +49,10 @@
     </style>
 
     <style name="Theme.NtfyPhone.Call" parent="Theme.NtfyPhone">
-        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:windowBackground">@drawable/bg_call</item>
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="colorSurface">@color/bg</item>
     </style>
 
     <style name="ThemeOverlay.NtfyPhone.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
@@ -103,6 +107,34 @@
         <item name="android:textAllCaps">true</item>
     </style>
 
+    <!-- Call screen: the name, the clock/state line and the control labels. -->
+    <style name="Text.CallName" parent="">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <style name="Text.CallClock" parent="">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">44sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
+
+    <style name="Text.CallState" parent="">
+        <item name="android:textColor">@color/call_label</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <style name="Text.CallLabel" parent="">
+        <item name="android:textColor">@color/call_label</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
     <!-- One field shape everywhere: rounded filled box, no underline through the corners. -->
     <style name="Widget.NtfyPhone.TextField" parent="Widget.Material3.TextInputLayout.FilledBox">
         <item name="boxCornerRadiusTopStart">16dp</item>
@@ -127,14 +159,21 @@
     <style name="Widget.NtfyPhone.Button" parent="Widget.Material3.Button">
         <item name="android:textSize">15sp</item>
         <item name="android:textAllCaps">false</item>
-        <item name="cornerRadius">16dp</item>
+        <item name="cornerRadius">18dp</item>
         <item name="android:minHeight">52dp</item>
+    </style>
+
+    <style name="Widget.NtfyPhone.Button.Pill" parent="Widget.NtfyPhone.Button">
+        <item name="cornerRadius">30dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.01</item>
     </style>
 
     <style name="Widget.NtfyPhone.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:textSize">14sp</item>
         <item name="android:textAllCaps">false</item>
-        <item name="cornerRadius">16dp</item>
+        <item name="cornerRadius">18dp</item>
         <item name="android:minHeight">50dp</item>
     </style>
 

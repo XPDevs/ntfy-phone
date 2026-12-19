@@ -58,10 +58,13 @@ this reading with the current Play policy before submitting. The safest honest e
 | `MANAGE_OWN_CALLS` | self-managed Telecom call |
 | `RECEIVE_BOOT_COMPLETED` | resume listening after a restart, if enabled |
 | `BLUETOOTH_CONNECT` | route call audio to a headset |
+| `RECORD_AUDIO` | two-way calls: microphone while an answered call is listening |
 | `VIBRATE`, `WAKE_LOCK`, `MODIFY_AUDIO_SETTINGS` | ring, wake, audio routing |
 
-No `SYSTEM_ALERT_WINDOW`, no location, no contacts, no microphone, no camera, no photo
-library, no SMS, no call log.
+No `SYSTEM_ALERT_WINDOW`, no location, no contacts, no camera, no photo library, no
+SMS, no call log. Audio is not collected by the developer: it is transcribed by the
+phone's speech recognition service (on-device where available) and only the text is
+sent over ntfy, under the user's own topic.
 
 ## Full-screen intent declaration
 

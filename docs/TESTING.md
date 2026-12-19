@@ -1,19 +1,18 @@
-# Testing Ntfy Phone 2.4.0
+# Testing Ntfy Phone 2.5.0
 
-This file records what was actually executed for version 2.4.0 (versionCode 18) and
+This file records what was actually executed for version 2.5.0 (versionCode 19) and
 what was not. Nothing here is aspirational: if a row says "not run", it was not run.
 
 ## Environment
 
-- Linux x86_64 cloud workspace, no physical Android device and no emulator.
+- Linux x86_64 cloud workspace with 2 cores and 8 GB RAM.
 - Temurin JDK 17, Gradle 8.11.1 (downloaded and SHA-256 verified by the build script).
 - Android SDK platform 36, build-tools 35.0.0.
-- Python 3.12; the crypto tests ran in a temporary virtual environment with
-  `cryptography` installed.
+- Headless Android emulator: `google_apis` system image, API 36, x86_64, `-no-audio`.
+- Python 3.12 for the agent (`python/ntfy-phone.py serve`) and the local ntfy stub
+  (`python/ntfy-stub.py` on port 8099; the app used `http://10.0.2.2:8099`).
 
 ## Automated tests
-
-Command:
 
 ```bash
 ./scripts/test.sh
@@ -21,7 +20,9 @@ Command:
 
 ### Kotlin/JVM unit tests
 
-`gradle testDebugUnitTest` — **58 tests, 58 passed**. They cover:
+`gradle testDebugUnitTest` — **60 tests, 60 passed**. New in 2.5.0: the `dial`, `talk`
+and `missed` envelope builders, the new known types and parsing of `answer` (its text
+as the greeting). Everything from 2.4.0 is still covered:
 
 | Area | Test class |
 | --- | --- |
@@ -33,91 +34,59 @@ Command:
 | Ring policy per type, priority, quiet hours; labels, per-message voice choice, repeat ceiling | `PolicyTest` |
 | Notification ID stability, Java-hash collision resistance, disjoint families, snooze/repeat request codes | `NotificationIdsTest` |
 
-### Python sender tests
+### Python sender and agent tests
 
-`python3 -m unittest discover -s python -v` — **13 tests**: 10 pass and 3 skip under
-the system Python, which lacks `cryptography`; **13/13 pass** in the temporary virtual
-environment where `cryptography` is installed.
+`python3 -m unittest discover -s python -v` — **29 tests, OK, 4 skipped** under the
+system Python, which lacks `cryptography` (the AES-GCM compatibility tests). They
+cover the universal envelope, aliases, tags, timestamps, priorities, avatar URL rules,
+the `serve` agent state machine (`dial` → `answer`/`busy`, `talk` → reply via `--exec`,
+`hangup`/`declined`/`missed`, ignoring own and other messages) and sealing.
 
-They cover the universal envelope, `text`/`message` and `name`/`title` dual fields, tag
-normalisation and cap, timestamp forms, priority names, avatar scheme/credential/private
-address rules, AES-GCM round-trip, wrong-key rejection and per-message random salts.
+## Emulator checks (2.5.0 debug build, x86_64)
 
-## Sender integration checks
+The app was installed on the API 36 emulator, permissions granted (`POST_NOTIFICATIONS`,
+`RECORD_AUDIO`, full-screen intent), with the listener running against the stub.
 
-Run against the bundled stub `python/ntfy-stub.py` on `127.0.0.1:8099` (no phone
-involved; this tests the HTTP transport and the sender, not the Android UI):
+| Check | Result |
+| --- | --- |
+| Home screen redesign: hero status card, line number, "Call my AI", Start/Stop listening, three count tiles, privacy caption | Seen on screen; counts updated after calls (History, Voicemail) |
+| Outgoing call with no agent: calling screen, ringback started, `dial` published | Seen; logcat `dial session=…`, stub held a `dial` envelope |
+| Outgoing call timeout (30 s): "No answer" then home | Logcat `outgoing call not answered`, `teardown(unanswered)`; stub held `missed` with text `Missed call from My AI` |
+| Outgoing call with `ntfy-phone.py serve --name Buffy --greeting … --exec "sleep 3; tr a-z A-Z"`: `answer` received, name updated to Buffy, greeting spoken by the neural voice, timer running | Seen: name changed, timer `0:03`, state `Listening…`, logcat `answered session=…`, `neural pcm … samples` |
+| Speaker button: dialog lists Phone earpiece and Loudspeaker; choosing Loudspeaker updates the label to `Speaker` and highlights the button | Seen; logcat `route=speaker` (Bluetooth and earphones were not available on the emulator) |
+| Mute button: label `Muted`, mic-off icon, state line `Muted` | Seen; logcat `mute=true` |
+| End call: `hangup` published, agent printed `CALL_ENDED … reason=hangup`, returned home | Seen in stub and agent log |
+| Incoming call from `ntfy-phone.py call`: icon, name, `Incoming call`, about line, red Decline left, green Answer right | Seen on screen |
+| Incoming call answered: greeting read out, timer running, controls switched to Speaker / End call / Mute | Seen; logcat `accept()`, `neural pcm …` |
+| Incoming call declined: `declined` published, voicemail saved | Stub held `declined`; Voicemail tile showed `2 new` after the decline and ring-out tests |
+| Incoming call ring-out (45 s): `missed` published, voicemail saved | Logcat `incoming call rang out`, stub held `missed` with text `Missed call from Buffy` |
+| Two-way turn loop: listening → transcript → `talk` → thinking → agent reply → spoken reply → listening again | Tested with a temporary debug setting in `VoiceInput` that fed the fixed transcript "what is the weather" (the emulator has no microphone audio). The real agent logged `HEARD` / `REPLIED` four times, the phone published `talk` and the reply was read out (`neural pcm`) each time. The hook was then removed from the source; the final APK was rebuilt and unit-tested after removal. |
+| Recogniser fallback | With the hook off, the emulator's on-device recogniser reported error 13 (language pack missing); logcat showed `on-device recogniser error 13, trying the default one` and the default recogniser stayed listening with no error loop |
+| Microphone closed while speaking and while muted | By code and by the captured state sequence: `talk sent` immediately followed by `Thinking…`, then `Speaking…`; listening starts again only after `onSpeechDone`. A real microphone recording was not observed (see gaps). |
 
-| Check | Command shape | Result |
-| --- | --- | --- |
-| Publish an alert | `ntfy-phone.py notify --server http://127.0.0.1:8099 --topic … --title …` | `NOTIFICATION_SENT`, exit 0 |
-| Publish a call | `ntfy-phone.py call --server … --name Test "Ping"` | `CALL_SENT`, exit 0 |
-| Wait for acknowledgement | call with `--wait-ack 20`, ack published 4 s later | `ACKED event=acktest … after=4s`, exit 0 |
-| Declined call ends the wait | call with `--wait-ack 20`, `declined` published 4 s later | `DECLINED event=decline-1 … after=4s`, exit 0 |
-| Acknowledgement timeout | call with `--wait-ack 2`, no ack | `ACK_TIMEOUT`, exit 6 |
-| Sealed envelope | `notify --key secret --dry-run` with `cryptography` | `aes-256-gcm` wrapper with random `salt` and `iv`, exit 0 |
-| Missing crypto library | `--key` with plain Python | clear `MISSING_CRYPTO` message, exit 4 |
+## What was NOT tested or is limited
 
-## Builds
-
-All builds used an ephemeral test keystore in `/tmp`, created only to verify the
-release configuration. **The test keystore and its password are not in the repository
-and are not release credentials.** A real release must use the owner's own keystore, as
-described in the README.
-
-| Build | Command | Result |
-| --- | --- | --- |
-| Debug APKs (arm64-v8a, x86_64) | `./scripts/build-apk.sh debug` | success; copied to `dist/` |
-| Release APKs (arm64-v8a, x86_64) | `gradle assembleRelease` with env signing | success; 59.4 MB / 63.6 MB |
-| Release AAB | `gradle bundleRelease` with env signing | success; 76,822,118 bytes in `dist/app-release.aab` |
-| Release signature | `apksigner verify --print-certs` on the arm64 release APK | `CN=Build Test, O=XPDevs Test, C=GB` — the supplied key, **not** the Android debug key |
-| AAB signature | `keytool -printcert -jarfile` | signed by the same supplied key |
-| Lint vital | runs inside `bundleRelease` | passed (this is the release-blocking lint subset, not a full lint run) |
-
-The release build has **no debug-signing fallback**: without credentials,
-`scripts/build-apk.sh release|bundle` stops with an explanation and exit code 2, and
-Gradle leaves the release unsigned rather than signing it with the debug key.
-
-## 16 KB page-size compatibility
-
-```bash
-python3 scripts/check-16kb.py dist/app-release.aab
-python3 scripts/check-16kb.py dist/app-arm64-v8a-release.apk
-$ANDROID_HOME/build-tools/35.0.0/zipalign -c -P 16 -v 4 dist/app-arm64-v8a-debug.apk
-```
-
-| Artifact | Native libraries | ELF `PT_LOAD` alignment | Zip alignment |
-| --- | --- | --- | --- |
-| Release AAB | 16 | all ≥ 16 384 bytes | checked by Play at packaging |
-| Release APK (arm64) | 4 | all ≥ 16 384 bytes | all uncompressed `.so` entries 16 KB aligned |
-| Debug APK (arm64) | 4 | all ≥ 16 384 bytes | all uncompressed `.so` entries 16 KB aligned |
-| `zipalign -P 16 -c` on the debug APK | — | — | "Verification successful" |
-
-The libraries are sherpa-onnx (`libsherpa-onnx-c-api.so`,
-`libsherpa-onnx-cxx-api.so`, `libsherpa-onnx-jni.so`) and ONNX Runtime
-(`libonnxruntime.so`), all four ABIs present in the bundle: arm64-v8a, armeabi-v7a,
-x86 and x86_64. The AAB result covers all of them.
-
-## What was NOT tested
-
-These are real gaps, not omissions from the report:
-
-- **No Android runtime testing.** No emulator or physical device was available in this
-  environment. Android 13, 14, 15 and 16 behaviour was not executed. This includes the
-  call screen, Telecom registration, ringing, full-screen intent on the lock screen,
-  notification channels, per-type switches, quiet hours, acknowledgement buttons,
-  repeat alarms, Doze behaviour, reboot persistence and the settings screens.
-- **No instrumentation tests.** There are none in the repository yet.
-- **No real ntfy.sh or self-hosted server test.** The sender was exercised against the
-  local stub only. Publishing to public ntfy.sh follows its documented API, but was not
-  run here.
-- **No real avatar download.** The SSRF/redirect/size logic is unit-tested at the URL
-  and address level; a live image fetch from a public host was not performed.
-- **No Play Console upload.** No listing, data safety form, content rating, review or
-  production track was touched.
-- **No full lint, dependency-vulnerability scan or reproducible-build byte comparison.**
-- **No test of an upgrade over an installed 2.3.2 build.** Settings keys were kept
-  backward-compatible in code, but an on-device upgrade was not performed.
+- **Real speech recognition audio.** The emulator ran with `-no-audio`, and its
+  on-device recogniser had no language pack installed. No real voice was transcribed
+  by the app. The loop from transcript to `talk` to reply to listening was exercised
+  with the temporary fixed transcript described above; live dictation, partial
+  results, silence retries and accuracy on a real phone remain untested.
+- **Bluetooth and wired headset routing.** Only earpiece and loudspeaker existed on the
+  emulator. The Bluetooth and earphones entries in the Speaker dialog and the wired
+  icons/labels were not exercised on hardware.
+- **Audible sound.** The emulator had no audio output; the ringback tone and TTS were
+  verified from code, state and PCM log lines (`Ringback.start`, `neural pcm …`), not
+  by listening.
+- **Incoming call notification actions** (Decline from the notification, snooze,
+  repeat) were not re-run for 2.5.0.
+- **Upgrade over 2.4.0.** The 2.5.0 build was installed fresh after uninstalling 2.4.0;
+  preference keys were kept, but an in-place upgrade was not run.
+- **Signed release build and AAB.** No signing credentials were available here, so
+  only the debug APK was built. The GitHub release for 2.5.0 is a draft without
+  release assets.
+- **Real ntfy.sh.** All emulator tests used the local stub; public ntfy.sh was not used.
+- **Physical devices, Android 8–15, app lock, widget, quick-settings tile** were not
+  re-tested for 2.5.0.
 
 ## Reproducing
 
@@ -128,16 +97,15 @@ export ANDROID_HOME=/path/to/android-sdk
 ./scripts/test.sh
 ./scripts/build-apk.sh debug
 
-# Release verification with your own keystore:
+# Agent loop against the local stub (from the repository root):
+python3 python/ntfy-stub.py 8099 &
+python3 python/ntfy-phone.py serve --server http://127.0.0.1:8099 --topic <line> \
+  --name "Buffy" --greeting "Hello, how can I help?" --exec "python3 my_agent.py"
+
+# Release with your own keystore:
 export NTFY_PHONE_KEYSTORE=/secure/ntfy-phone.jks
 export NTFY_PHONE_KEYSTORE_PASSWORD=...
 export NTFY_PHONE_KEY_ALIAS=...
 export NTFY_PHONE_KEY_PASSWORD=...
 ./scripts/build-aab.sh
-python3 scripts/check-16kb.py dist/app-release.aab
 ```
-
-If you can run an emulator or a device, the highest-value manual checks are: a call
-rings and speaks; answering publishes an `ack`; a declined call becomes voicemail;
-`alert`/`urgent`/`silent` behave as configured; quiet hours suppress ringing; a repeat
-stops when acknowledged; and settings survive a reboot and an app update.
