@@ -1,0 +1,57 @@
+name: Fetch emulator screenshots
+
+on:
+  push:
+    branches:
+      - screenshots/2.4.0-emulator
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download screenshots
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots/2.4.0-emulator
+          cd screenshots/2.4.0-emulator
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36"
+          while read -r name page; do
+            link=$(curl -fsSL -m 30 -A "$UA" "$page" | grep -oE "https://tmpfiles\.org/dl/[^\"<> ]+/${name}" | head -n 1)
+            test -n "$link"
+            curl -fsSL -m 60 -A "$UA" -o "$name" "$link"
+            echo "$name $(stat -c%s "$name")"
+          done <<'EOF'
+          01-onboarding-welcome.png https://tmpfiles.org/wiAfshjJ62Nq/01-onboarding-welcome.png
+          02-onboarding-line.png https://tmpfiles.org/wuAwsPjLKieX/02-onboarding-line.png
+          03-onboarding-stay-reachable.png https://tmpfiles.org/wCAbs4jeKYM6/03-onboarding-stay-reachable.png
+          04-home-listening.png https://tmpfiles.org/wnAystjrKeJD/04-home-listening.png
+          05-home-calls-and-alerts.png https://tmpfiles.org/w7AdsBjaKktp/05-home-calls-and-alerts.png
+          06-incoming-call.png https://tmpfiles.org/wCASsAjSK2a1/06-incoming-call.png
+          07-call-playing-message.png https://tmpfiles.org/wlAgsLjYKW94/07-call-playing-message.png
+          08-call-history.png https://tmpfiles.org/wTA0sZjYKFiJ/08-call-history.png
+          09-call-transcript.png https://tmpfiles.org/wTA8sWjQKRrb/09-call-transcript.png
+          10-voicemail.png https://tmpfiles.org/w2ADsKj2KQG2/10-voicemail.png
+          11-notifications.png https://tmpfiles.org/waAgsbj0Kfhe/11-notifications.png
+          12-settings-line.png https://tmpfiles.org/w7AssGjgKnxO/12-settings-line.png
+          13-settings-calls.png https://tmpfiles.org/w6ANsjjGZGfB/13-settings-calls.png
+          14-settings-voice.png https://tmpfiles.org/w1AasKj6Z3Kw/14-settings-voice.png
+          15-settings-privacy.png https://tmpfiles.org/wuAmsVj8ZHne/15-settings-privacy.png
+          16-privacy-policy.png https://tmpfiles.org/wqAOs5jvZ0LB/16-privacy-policy.png
+          17-about.png https://tmpfiles.org/w9ATs5juZeob/17-about.png
+          18-app-lock.png https://tmpfiles.org/wjAMsZjUZI5A/18-app-lock.png
+          EOF
+          file *.png
+          test "$(ls *.png | wc -l)" -eq 18
+      - name: Commit screenshots
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/fetch-emulator-screenshots.yml
+          git add screenshots/2.4.0-emulator
+          git commit -m "Add Android 16 emulator screenshots for v2.4.0"
+          git push origin HEAD:screenshots/2.4.0-emulator
